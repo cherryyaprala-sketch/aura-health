@@ -11,6 +11,14 @@ import {
   probeGemmaLocalRuntime,
 } from './src/server/aiGateway.ts';
 import {
+  createPresignedUploadTicket,
+  confirmDirectUploadTicket,
+  getDocumentSignedDownloadUrl,
+  validateFileMagicBytes,
+  MAX_DOCUMENT_SIZE_BYTES,
+  PERMITTED_DOCUMENT_MIMES,
+} from './src/server/storageTicketService.ts';
+import {
   INITIAL_DOCUMENTS,
   INITIAL_LABS,
   INITIAL_MEDICATIONS,
@@ -50,6 +58,20 @@ const ExtractRequestSchema = z
   .refine((data) => (data.rawText && data.rawText.length >= 4) || Boolean(data.fileData), {
     message: 'Provide clinical text or an uploaded PDF/image document.',
   });
+
+const UploadUrlRequestSchema = z.object({
+  patientId: z.string().trim().min(1).max(64),
+  familyId: z.string().trim().min(1).max(64).optional(),
+  filename: z.string().trim().min(1).max(255),
+  mimeType: z.enum(PERMITTED_DOCUMENT_MIMES),
+  sizeBytes: z.number().int().min(1).max(MAX_DOCUMENT_SIZE_BYTES),
+  documentType: z.string().trim().min(1).max(64).default('unknown'),
+});
+
+const ConfirmUploadRequestSchema = z.object({
+  documentId: z.string().uuid(),
+  sizeBytes: z.number().int().min(1).max(MAX_DOCUMENT_SIZE_BYTES).optional(),
+});
 
 async function startServer() {
   const app = express();
@@ -138,6 +160,128 @@ async function startServer() {
         },
       });
     }
+  });
+
+  // Storage Route: Request presigned direct upload ticket
+  app.post('/api/documents/upload-url', apiRateLimiter(20, 60_000), async (req, res) => {
+    const parsed = UploadUrlRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      logSafeServerEvent('api_upload_url_validation', 'blocked', 'invalid_payload');
+      res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid upload request. Please provide valid patientId, filename, permitted mimeType, and sizeBytes.',
+        },
+      });
+      return;
+    }
+
+    try {
+      const { ticket, uploadUrl } = await createPresignedUploadTicket({
+        familyId: parsed.data.familyId || 'fam-sharma',
+        patientId: parsed.data.patientId,
+        uploadedBy: 'caregiver-session',
+        filename: parsed.data.filename,
+        mimeType: parsed.data.mimeType,
+        sizeBytes: parsed.data.sizeBytes,
+        documentType: parsed.data.documentType,
+      });
+
+      logSafeServerEvent('api_upload_url', 'ok', ticket.mimeType);
+      res.json({
+        data: {
+          documentId: ticket.documentId,
+          uploadUrl,
+          storageKey: ticket.storageKey,
+          expiresAt: ticket.expiresAt,
+        },
+      });
+    } catch (err: any) {
+      logSafeServerEvent('api_upload_url_error', 'blocked', 'internal_error');
+      res.status(500).json({
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: err.message || 'Unable to create upload authorization ticket.',
+        },
+      });
+    }
+  });
+
+  // Storage Route: Confirm uploaded document
+  app.post('/api/documents/confirm-upload', apiRateLimiter(20, 60_000), async (req, res) => {
+    const parsed = ConfirmUploadRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      logSafeServerEvent('api_confirm_upload_validation', 'blocked', 'invalid_payload');
+      res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Valid documentId UUID is required to confirm upload.',
+        },
+      });
+      return;
+    }
+
+    try {
+      const result = await confirmDirectUploadTicket({
+        documentId: parsed.data.documentId,
+        sizeBytes: parsed.data.sizeBytes,
+      });
+
+      logSafeServerEvent('api_confirm_upload', 'ok', result.status);
+      res.json({ data: result });
+    } catch (err: any) {
+      logSafeServerEvent('api_confirm_upload_error', 'blocked', 'not_found_or_expired');
+      res.status(404).json({
+        error: {
+          code: 'NOT_FOUND',
+          message: err.message || 'Upload ticket not found or already expired.',
+        },
+      });
+    }
+  });
+
+  // Storage Route: Generate short-lived download URL
+  app.get('/api/documents/signed-url', apiRateLimiter(40, 60_000), async (req, res) => {
+    const key = req.query.storageKey;
+    if (!key || typeof key !== 'string') {
+      res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Query parameter "storageKey" is required.',
+        },
+      });
+      return;
+    }
+
+    try {
+      const signedUrl = await getDocumentSignedDownloadUrl(key);
+      res.json({ data: { signedUrl } });
+    } catch {
+      res.status(500).json({
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: 'Unable to generate signed download URL.',
+        },
+      });
+    }
+  });
+
+  // Mock Upload Handler (Supports offline dev / synthetic testing directly in browser)
+  app.put('/api/storage/mock-upload/:key(*)', express.raw({ type: '*/*', limit: '10mb' }), (req, res) => {
+    const key = req.params.key;
+    const body = req.body;
+    if (body && Buffer.isBuffer(body) && body.length > 0) {
+      // Magic bytes check for simulated uploads
+      const isPdf = validateFileMagicBytes(body, 'application/pdf');
+      const isJpg = validateFileMagicBytes(body, 'image/jpeg');
+      const isPng = validateFileMagicBytes(body, 'image/png');
+      if (!isPdf && !isJpg && !isPng) {
+        res.status(400).json({ error: 'Invalid file signature (magic bytes mismatch)' });
+        return;
+      }
+    }
+    logSafeServerEvent('api_mock_upload', 'ok', key);
+    res.status(200).send('OK');
   });
 
   if (!isProd) {

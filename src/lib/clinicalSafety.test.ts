@@ -201,3 +201,106 @@ test('supabaseAdapter defaults safely to synthetic demo baseline when offline or
   assert.ok(workspace.medications.some((m) => m.name === 'Metformin'));
 });
 
+test('storageTicketService validates magic bytes and prevents MIME-spoofing (NFR-018)', async () => {
+  const { validateFileMagicBytes, sanitizeFilename } = await import('../server/storageTicketService.ts');
+
+  // Valid PDF: %PDF
+  const validPdfBuffer = Buffer.from([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]);
+  assert.equal(validateFileMagicBytes(validPdfBuffer, 'application/pdf'), true);
+  assert.equal(validateFileMagicBytes(validPdfBuffer, 'image/png'), false);
+
+  // Valid JPEG: 0xFF, 0xD8, 0xFF
+  const validJpgBuffer = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+  assert.equal(validateFileMagicBytes(validJpgBuffer, 'image/jpeg'), true);
+  assert.equal(validateFileMagicBytes(validJpgBuffer, 'application/pdf'), false);
+
+  // Valid PNG: 0x89, 0x50, 0x4E, 0x47
+  const validPngBuffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]);
+  assert.equal(validateFileMagicBytes(validPngBuffer, 'image/png'), true);
+  assert.equal(validateFileMagicBytes(validPngBuffer, 'application/pdf'), false);
+
+  // Executable disguised as PDF
+  const fakePdfBuffer = Buffer.from([0x4d, 0x5a, 0x90, 0x00]); // MZ DOS header
+  assert.equal(validateFileMagicBytes(fakePdfBuffer, 'application/pdf'), false);
+
+  // Path traversal sanitization
+  assert.equal(sanitizeFilename('../../../etc/passwd'), 'passwd');
+  assert.equal(sanitizeFilename('..\\..\\Windows\\System32\\cmd.exe'), 'cmd.exe');
+  assert.equal(sanitizeFilename('my prescription (1).pdf'), 'my_prescription__1_.pdf');
+});
+
+test('storageTicketService enforces size boundaries and confirms status as needs_review', async () => {
+  const {
+    createPresignedUploadTicket,
+    confirmDirectUploadTicket,
+    resetTicketStore,
+    MAX_DOCUMENT_SIZE_BYTES,
+  } = await import('../server/storageTicketService.ts');
+
+  resetTicketStore();
+
+  // Rejects oversized file (>10MB)
+  await assert.rejects(
+    () =>
+      createPresignedUploadTicket({
+        familyId: 'fam-test',
+        patientId: 'pat-test',
+        uploadedBy: 'user-test',
+        filename: 'scan.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: MAX_DOCUMENT_SIZE_BYTES + 1,
+        documentType: 'prescription',
+      }),
+    /File size must be between 1 byte and 10MB/
+  );
+
+  // Rejects invalid MIME type
+  await assert.rejects(
+    () =>
+      createPresignedUploadTicket({
+        familyId: 'fam-test',
+        patientId: 'pat-test',
+        uploadedBy: 'user-test',
+        filename: 'script.sh',
+        mimeType: 'text/html' as any,
+        sizeBytes: 1024,
+        documentType: 'prescription',
+      }),
+    /MIME type 'text\/html' is not permitted/
+  );
+
+  // Successfully stages ticket
+  const { ticket, uploadUrl } = await createPresignedUploadTicket({
+    familyId: 'fam-test',
+    patientId: 'pat-test',
+    uploadedBy: 'user-test',
+    filename: 'lab_results.pdf',
+    mimeType: 'application/pdf',
+    sizeBytes: 250_000,
+    documentType: 'lab_report',
+  });
+
+  assert.ok(ticket.documentId);
+  assert.ok(ticket.storageKey.startsWith('fam-test/pat-test/'));
+  assert.ok(uploadUrl);
+
+  // Confirms ticket
+  const confirmed = await confirmDirectUploadTicket({ documentId: ticket.documentId });
+  assert.equal(confirmed.documentId, ticket.documentId);
+  assert.equal(confirmed.status, 'needs_review');
+});
+
+test('supabase client enforces security against service_role leakage in frontend code', async () => {
+  // Mock window and import
+  const { getClientSupabaseAnonKey } = await import('./supabase.ts');
+  // Anon key should never be a service_role key
+  const key = getClientSupabaseAnonKey();
+  if (key) {
+    const parts = key.split('.');
+    if (parts.length === 3) {
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf-8'));
+      assert.notEqual(payload.role, 'service_role');
+    }
+  }
+});
+

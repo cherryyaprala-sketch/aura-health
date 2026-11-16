@@ -2,9 +2,12 @@ import React from 'react';
 import {
   FileText,
   Home,
+  LogOut,
   Search,
   Settings,
   ShieldAlert,
+  Sparkles,
+  User,
   Users,
 } from 'lucide-react';
 import type { AppTab } from '../types/aura';
@@ -16,6 +19,10 @@ interface ShellProps {
   pendingCount: number;
   toastMessage: string | null;
   onDismissToast: () => void;
+  userEmail?: string | null;
+  isDemoMode?: boolean;
+  onSignOut?: () => void;
+  onOpenAuth?: () => void;
   children: React.ReactNode;
 }
 
@@ -42,6 +49,10 @@ export function Shell({
   pendingCount,
   toastMessage,
   onDismissToast,
+  userEmail,
+  isDemoMode,
+  onSignOut,
+  onOpenAuth,
   children,
 }: ShellProps) {
   const isNavActive = (id: AppTab) => {
@@ -107,8 +118,36 @@ export function Shell({
             })}
           </nav>
 
-          {/* Zone 3: Settings & High-Priority Emergency Action */}
+          {/* Zone 3: Caregiver Account, Settings & High-Priority Emergency Action */}
           <div className="flex items-center gap-2 shrink-0">
+            {userEmail ? (
+              <div className="hidden sm:flex items-center gap-1.5 rounded-xl border border-[#E2E0D8] bg-[#F7F7F4] px-2.5 py-1.5 text-xs text-[#1E2725]">
+                <User className="h-3.5 w-3.5 text-[#176B61]" />
+                <span className="max-w-[120px] truncate font-medium">{userEmail}</span>
+                {onSignOut && (
+                  <button
+                    type="button"
+                    onClick={onSignOut}
+                    className="ml-1 text-[#6D7A76] hover:text-[#B91C1C] p-0.5 rounded transition-colors"
+                    title="Sign Out"
+                    aria-label="Sign out of caregiver session"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            ) : isDemoMode && onOpenAuth ? (
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-[#C9C6BC] bg-[#F7F7F4] px-2.5 py-1.5 text-xs font-semibold text-[#1E2725] hover:bg-[#F0EFEA] transition-colors"
+                title="Connect Supabase Caregiver Account"
+              >
+                <Sparkles className="h-3 w-3 text-[#B45309]" />
+                <span>Demo Mode</span>
+              </button>
+            ) : null}
+
             <button
               type="button"
               onClick={() => onNavigate('settings')}

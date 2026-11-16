@@ -23,6 +23,8 @@ interface AddRecordModalProps {
     rawText: string;
     fields: ExtractedField[];
     modelUsed: string;
+    documentId?: string;
+    storageKey?: string;
   }) => void;
 }
 
@@ -50,6 +52,7 @@ export function AddRecordModal({
   const [date, setDate] = useState('2026-11-15');
   const [clinicalText, setClinicalText] = useState('');
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const [selectedRawFile, setSelectedRawFile] = useState<File | null>(null);
   const [uploadedFileData, setUploadedFileData] = useState<UploadedBinaryFile | null>(null);
   const [isExtracting, setIsExtracting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -82,6 +85,7 @@ export function AddRecordModal({
     setDate('2026-11-15');
     setUploadedFileData(null);
     setSelectedFileName(null);
+    setSelectedRawFile(null);
     setClinicalText(
       `Patient: ${selectedMember.fullName} | Date: 2026-11-15 | Doctor: Dr. S. Kulkarni | BP: 128/82 mmHg | Rx: Continue Metformin 500mg twice daily after meals. Added Vitamin B12 1500mcg once daily for 60 days.`
     );
@@ -98,6 +102,7 @@ export function AddRecordModal({
     }
 
     setSelectedFileName(file.name);
+    setSelectedRawFile(file);
     setTitle(file.name.replace(/\.[^.]+$/, ''));
     setErrorMsg(null);
 
@@ -144,7 +149,54 @@ export function AddRecordModal({
     setErrorMsg(null);
     setIsExtracting(true);
 
+    let stagedDocumentId: string | undefined = undefined;
+    let stagedStorageKey: string | undefined = undefined;
+
     try {
+      // 1. If file binary is present, stage into private health storage via presigned ticket
+      if (selectedRawFile && uploadedFileData) {
+        try {
+          const ticketRes = await fetch('/api/documents/upload-url', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              patientId: selectedMember.id,
+              filename: selectedRawFile.name,
+              mimeType: uploadedFileData.mimeType,
+              sizeBytes: selectedRawFile.size,
+              documentType: docType,
+            }),
+          });
+
+          if (ticketRes.ok) {
+            const ticketJson = await ticketRes.json();
+            const ticket = ticketJson?.data;
+            if (ticket?.uploadUrl) {
+              await fetch(ticket.uploadUrl, {
+                method: 'PUT',
+                headers: { 'Content-Type': uploadedFileData.mimeType },
+                body: selectedRawFile,
+              });
+
+              await fetch('/api/documents/confirm-upload', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  documentId: ticket.documentId,
+                  sizeBytes: selectedRawFile.size,
+                }),
+              });
+
+              stagedDocumentId = ticket.documentId;
+              stagedStorageKey = ticket.storageKey;
+            }
+          }
+        } catch {
+          // Gracefully continue to AI extraction if storage staging is offline
+        }
+      }
+
+      // 2. Multimodal AI Extraction (Cloud Google GenAI or local Gemma 4)
       const res = await fetch('/api/extract', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -174,6 +226,8 @@ export function AddRecordModal({
         rawText: textToAnalyze || `Uploaded file: ${selectedFileName || 'Medical Document'}`,
         fields: data.fields,
         modelUsed: data.modelUsed,
+        documentId: stagedDocumentId,
+        storageKey: stagedStorageKey,
       });
     } catch {
       setErrorMsg('Could not analyze the document right now. Please try again.');

@@ -154,6 +154,7 @@ export interface HealthDocument {
   summary: string;
   rawExcerpt: string;
   extractedCount?: number;
+  storageKey?: string;
 }
 
 export interface TimelineEvent {

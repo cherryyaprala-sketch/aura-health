@@ -40,8 +40,11 @@ import { SettingsView } from './views/SettingsView';
 import { EmergencyModeOverlay } from './views/EmergencyModeOverlay';
 import { AddRecordModal } from './views/AddRecordModal';
 import { ExtractionReviewModal } from './views/ExtractionReviewModal';
+import { AuthProvider, useAuth } from './features/auth/AuthContext';
+import { AuthScreen } from './features/auth/AuthScreen';
 
-export default function App() {
+function AuthenticatedApp() {
+  const { session, user, isDemoMode, loading, signOut, exitDemoMode } = useAuth();
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [selectedMemberId, setSelectedMemberId] = useState<string>('mem-ramesh');
   const [askPreset, setAskPreset] = useState<{ question?: string; memberId?: string }>({});
@@ -84,7 +87,20 @@ export default function App() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [session]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#F7F7F4] flex flex-col items-center justify-center p-4">
+        <div className="h-10 w-10 animate-spin rounded-full border-3 border-[#176B61] border-t-transparent" />
+        <p className="mt-4 text-sm text-[#52605C] font-semibold">Connecting AURA Health Caregiver Workspace...</p>
+      </div>
+    );
+  }
+
+  if (!session && !isDemoMode) {
+    return <AuthScreen />;
+  }
 
   const appendAudit = (action: string, scope: string, outcome: AuditEntry['outcome'] = 'allowed') => {
     const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
@@ -199,8 +215,10 @@ export default function App() {
     rawText: string;
     fields: ExtractedField[];
     modelUsed: string;
+    documentId?: string;
+    storageKey?: string;
   }) => {
-    const docId = `doc-${Date.now()}`;
+    const docId = payload.documentId || `doc-${Date.now()}`;
     const draftId = `ext-${Date.now()}`;
     const member = members.find((m) => m.id === payload.memberId);
 
@@ -215,6 +233,7 @@ export default function App() {
       summary: `Uploaded for extraction (${payload.modelUsed}). Pending caregiver review.`,
       rawExcerpt: payload.rawText,
       extractedCount: payload.fields.length,
+      storageKey: payload.storageKey,
     };
 
     const newDraft: ExtractionDraft = {
@@ -429,6 +448,10 @@ export default function App() {
           pendingCount={pendingDraftCount}
           toastMessage={toastMessage}
           onDismissToast={() => setToastMessage(null)}
+          userEmail={user?.email || null}
+          isDemoMode={isDemoMode}
+          onSignOut={signOut}
+          onOpenAuth={exitDemoMode}
         >
       {activeTab === 'home' && (
         <HomeView
@@ -555,6 +578,10 @@ export default function App() {
         <SettingsView
           members={members}
           auditLog={auditLog}
+          userEmail={user?.email || null}
+          isDemoMode={isDemoMode}
+          onSignOut={signOut}
+          onOpenAuth={exitDemoMode}
           onToggleEmergencyEnabled={(id) =>
             setMembers((prev) =>
               prev.map((m) => (m.id === id ? { ...m, emergencyEnabled: !m.emergencyEnabled } : m))
@@ -619,5 +646,13 @@ export default function App() {
         }}
       />
     </>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AuthenticatedApp />
+    </AuthProvider>
   );
 }

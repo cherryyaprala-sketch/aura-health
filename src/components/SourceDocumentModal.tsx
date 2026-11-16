@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { FileText, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ExternalLink, FileText, Loader2, X } from 'lucide-react';
 import type { HealthDocument, FamilyMember } from '../types/aura';
 import { StatusLabel } from './StatusLabel';
 
@@ -16,6 +16,8 @@ export function SourceDocumentModal({
   onClose,
   onReviewExtraction,
 }: SourceDocumentModalProps) {
+  const [downloadLoading, setDownloadLoading] = useState(false);
+
   useEffect(() => {
     if (!document) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -26,6 +28,22 @@ export function SourceDocumentModal({
   }, [document, onClose]);
 
   if (!document) return null;
+
+  const handleOpenOriginalFile = async () => {
+    if (!document.storageKey) return;
+    setDownloadLoading(true);
+    try {
+      const res = await fetch(`/api/documents/signed-url?storageKey=${encodeURIComponent(document.storageKey)}`);
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.data?.signedUrl) {
+          window.open(json.data.signedUrl, '_blank', 'noopener,noreferrer');
+        }
+      }
+    } finally {
+      setDownloadLoading(false);
+    }
+  };
 
   return (
     <div
@@ -79,6 +97,21 @@ export function SourceDocumentModal({
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E2E0D8] px-5 py-4 bg-[#F7F7F4] rounded-b-2xl">
+          {document.storageKey && (
+            <button
+              type="button"
+              disabled={downloadLoading}
+              onClick={handleOpenOriginalFile}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#176B61] bg-[#E8F2F0] px-4 py-2 text-sm font-semibold text-[#0F4B44] hover:bg-[#d5e7e4] whitespace-nowrap disabled:opacity-50"
+            >
+              {downloadLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ExternalLink className="h-4 w-4" />
+              )}
+              <span>View Staged Document</span>
+            </button>
+          )}
           {document.status === 'needs_confirmation' && onReviewExtraction && (
             <button
               type="button"

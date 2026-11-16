@@ -226,6 +226,7 @@ export async function loadFamilyWorkspace(): Promise<FamilyWorkspaceData> {
       status: mapVerificationState(d.processing_status === 'confirmed' ? 'verified' : 'needs_confirmation'),
       summary: d.metadata?.summary || `Document uploaded on ${d.created_at?.slice(0, 10)}`,
       rawExcerpt: d.metadata?.rawExcerpt || d.original_filename,
+      storageKey: d.storage_key || undefined,
     }));
 
     // Map Care Events -> TimelineEvents

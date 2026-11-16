@@ -2,10 +2,13 @@ import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Cpu,
+  Database,
   Download,
   Lock,
+  LogOut,
   RotateCcw,
   ShieldCheck,
+  UserCheck,
 } from 'lucide-react';
 import type { AuditEntry, FamilyMember } from '../types/aura';
 import { calculateFreshness } from '../lib/clinicalSafety';
@@ -18,6 +21,10 @@ interface SettingsViewProps {
   onChangePermission: (memberId: string, role: FamilyMember['permissionRole']) => void;
   onExportJson: () => void;
   onResetDemoData: () => void;
+  userEmail?: string | null;
+  isDemoMode?: boolean;
+  onSignOut?: () => void;
+  onOpenAuth?: () => void;
 }
 
 interface GemmaBrainStatus {
@@ -34,6 +41,10 @@ export function SettingsView({
   onChangePermission,
   onExportJson,
   onResetDemoData,
+  userEmail,
+  isDemoMode,
+  onSignOut,
+  onOpenAuth,
 }: SettingsViewProps) {
   const [brainStatus, setBrainStatus] = useState<GemmaBrainStatus>({
     model: 'gemma4:e4b',
@@ -87,6 +98,69 @@ export function SettingsView({
           <p>
             All family names, prescriptions, and lab reports in this preview are synthetic demo records. AURA Health is a health-information organization and care-coordination tool—it does not independently diagnose disease, prescribe medicines, or recommend dosage changes. No external API keys are required or used.
           </p>
+        </div>
+      </section>
+
+      {/* Caregiver Account & Database Connection */}
+      <section className="rounded-2xl border border-[#E2E0D8] bg-white p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <UserCheck className="h-5 w-5 text-[#176B61]" aria-hidden="true" />
+            <h2 className="text-lg font-semibold text-[#1E2725]">Caregiver Account &amp; Supabase Backend</h2>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold ${
+              userEmail
+                ? 'bg-[#E8F2F0] text-[#0F4B44]'
+                : 'bg-[#FEF3C7] text-[#92400E]'
+            }`}
+          >
+            {userEmail ? 'Authenticated Session' : 'Demo Mode (Synthetic Data)'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+          <div className="rounded-xl border border-[#E2E0D8] bg-[#F7F7F4] p-3.5 space-y-1">
+            <span className="text-xs font-semibold text-[#6D7A76] uppercase tracking-wider">Signed-in Identity</span>
+            <p className="font-medium text-[#1E2725]">{userEmail || 'Demo Caregiver Session'}</p>
+            <p className="text-xs text-[#52605C]">
+              {userEmail
+                ? 'Row-Level Security (RLS) policies isolate family access in PostgreSQL.'
+                : 'Using synthetic in-memory demo records. No cloud mutations executed.'}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-[#E2E0D8] bg-[#F7F7F4] p-3.5 space-y-1">
+            <span className="text-xs font-semibold text-[#6D7A76] uppercase tracking-wider">Cloud Data Source</span>
+            <div className="flex items-center gap-1.5 font-medium text-[#1E2725]">
+              <Database className="h-4 w-4 text-[#176B61]" />
+              <span>Tokyo Supabase PostgreSQL</span>
+            </div>
+            <p className="text-xs text-[#52605C]">
+              16 tables mapped, private storage bucket <code>aura-health-documents</code>
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+          {userEmail && onSignOut ? (
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#E2E0D8] bg-white px-4 py-2 text-sm font-semibold text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Sign Out of Caregiver Session</span>
+            </button>
+          ) : onOpenAuth ? (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#176B61] px-4 py-2 text-sm font-semibold text-white hover:bg-[#12564E] transition-colors"
+            >
+              <span>Connect Caregiver Account</span>
+            </button>
+          ) : null}
         </div>
       </section>
 
