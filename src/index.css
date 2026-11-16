@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-canvas: #F7F7F4;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #F0EFEA;
+  --color-ink: #1E2725;
+  --color-ink-muted: #52605C;
+  --color-ink-subtle: #6D7A76;
+  --color-border-hairline: #E2E0D8;
+  --color-border-strong: #C9C6BC;
+
+  --color-teal: #176B61;
+  --color-teal-hover: #12564E;
+  --color-teal-soft: #E8F2F0;
+  --color-teal-ink: #0F4B44;
+
+  --color-amber: #B45309;
+  --color-amber-soft: #FEF3C7;
+  --color-amber-border: #F59E0B;
+
+  --color-emergency: #B91C1C;
+  --color-emergency-hover: #991B1B;
+  --color-emergency-soft: #FEF2F2;
+  --color-emergency-border: #FCA5A5;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    color: var(--color-ink);
+    letter-spacing: -0.015em;
+  }
+
+  h1, h2 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-teal);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+  .print-container {
+    box-shadow: none !important;
+    border: 1px solid #D1D5DB !important;
+    margin: 0 !important;
+    padding: 16px !important;
+  }
+}

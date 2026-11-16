@@ -1,0 +1,6 @@
+{
+  "name": "AURA Health",
+  "description": "Calm, trustworthy family health memory and emergency care interface for multi-generational families.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
