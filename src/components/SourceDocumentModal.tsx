@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ExternalLink, FileText, Loader2, X } from 'lucide-react';
 import type { HealthDocument, FamilyMember } from '../types/aura';
 import { StatusLabel } from './StatusLabel';
+import { useAuth } from '../features/auth/AuthContext';
 
 interface SourceDocumentModalProps {
   document: HealthDocument | null;
@@ -16,6 +17,7 @@ export function SourceDocumentModal({
   onClose,
   onReviewExtraction,
 }: SourceDocumentModalProps) {
+  const { token } = useAuth();
   const [downloadLoading, setDownloadLoading] = useState(false);
 
   useEffect(() => {
@@ -33,7 +35,16 @@ export function SourceDocumentModal({
     if (!document.storageKey) return;
     setDownloadLoading(true);
     try {
-      const res = await fetch(`/api/documents/signed-url?storageKey=${encodeURIComponent(document.storageKey)}`);
+      const params = new URLSearchParams();
+      if (document.id) params.set('documentId', document.id);
+      if (document.storageKey) params.set('storageKey', document.storageKey);
+
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const res = await fetch(`/api/documents/signed-url?${params.toString()}`, { headers });
       if (res.ok) {
         const json = await res.json();
         if (json?.data?.signedUrl) {

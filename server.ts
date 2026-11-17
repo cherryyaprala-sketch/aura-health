@@ -13,11 +13,20 @@ import {
 import {
   createPresignedUploadTicket,
   confirmDirectUploadTicket,
-  getDocumentSignedDownloadUrl,
+  generateAuthorizedDownloadUrl,
   validateFileMagicBytes,
+  validateStorageKey,
+  StorageValidationError,
   MAX_DOCUMENT_SIZE_BYTES,
   PERMITTED_DOCUMENT_MIMES,
 } from './src/server/storageTicketService.ts';
+import {
+  extractBearerToken,
+  authenticateSupabaseToken,
+  AuthenticationError,
+  AuthorizationError,
+  type SessionUser,
+} from './src/server/auth.ts';
 import {
   INITIAL_DOCUMENTS,
   INITIAL_LABS,
@@ -240,23 +249,86 @@ async function startServer() {
     }
   });
 
-  // Storage Route: Generate short-lived download URL
+  // Storage Route: Generate authorized short-lived download URL (SEC-01 & SEC-02)
   app.get('/api/documents/signed-url', apiRateLimiter(40, 60_000), async (req, res) => {
-    const key = req.query.storageKey;
-    if (!key || typeof key !== 'string') {
-      res.status(400).json({
+    const authHeader = req.headers.authorization || (req.headers.Authorization as string | undefined);
+    const documentId = typeof req.query.documentId === 'string' ? req.query.documentId.trim() : undefined;
+    const storageKey = typeof req.query.storageKey === 'string' ? req.query.storageKey.trim() : undefined;
+
+    // 1. Authenticate JWT Bearer Token (SEC-01: Zero trust for client claims)
+    let user: SessionUser;
+    try {
+      const token = extractBearerToken(authHeader);
+      user = await authenticateSupabaseToken(token);
+    } catch (err: any) {
+      const code = err instanceof AuthenticationError ? err.code : 'UNAUTHORIZED';
+      logSafeServerEvent('api_signed_url_auth', 'blocked', code);
+      res.status(401).json({
         error: {
-          code: 'VALIDATION_ERROR',
-          message: 'Query parameter "storageKey" is required.',
+          code: 'UNAUTHORIZED',
+          message: err.message || 'Authentication required: A valid Bearer token must be provided.',
         },
       });
       return;
     }
 
+    // 2. Validate parameter presence and structure (SEC-02)
+    if (!documentId && !storageKey) {
+      logSafeServerEvent('api_signed_url_validation', 'blocked', 'missing_params');
+      res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Either documentId or storageKey query parameter is required.',
+        },
+      });
+      return;
+    }
+
+    // 3. Resolve authoritative document, verify family membership, and issue short-lived signed URL
     try {
-      const signedUrl = await getDocumentSignedDownloadUrl(key);
-      res.json({ data: { signedUrl } });
-    } catch {
+      const result = await generateAuthorizedDownloadUrl({
+        user,
+        documentId,
+        storageKey,
+      });
+
+      logSafeServerEvent('api_signed_url', 'ok', 'authorized');
+      res.json({ data: result });
+    } catch (err: any) {
+      if (err instanceof AuthorizationError) {
+        logSafeServerEvent('api_signed_url_authz', 'blocked', 'forbidden');
+        res.status(403).json({
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Access denied: You do not have permission to access this document.',
+          },
+        });
+        return;
+      }
+
+      if (err instanceof StorageValidationError) {
+        logSafeServerEvent('api_signed_url_validation', 'blocked', 'invalid_key');
+        res.status(400).json({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: err.message || 'Invalid storage key or parameter structure.',
+          },
+        });
+        return;
+      }
+
+      if (err.message?.includes('not found') || err.code === 'NOT_FOUND') {
+        logSafeServerEvent('api_signed_url_lookup', 'blocked', 'not_found');
+        res.status(404).json({
+          error: {
+            code: 'NOT_FOUND',
+            message: 'Document record not found.',
+          },
+        });
+        return;
+      }
+
+      logSafeServerEvent('api_signed_url_error', 'blocked', 'internal_error');
       res.status(500).json({
         error: {
           code: 'INTERNAL_ERROR',
