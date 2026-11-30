@@ -6,3 +6,21 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Internal AI Studio agent workspaces & temporary artifacts
+.aistudio/
+
+# Internal security reconnaissance & forensic audit reports
+ROUND8_PHASE0_RECONNAISSANCE.md
+security-tests/**/*.md
+security-tests/*.md
+
+# Internal release & application preparation reports
+APPLICATION_READINESS_REPORT.md
+PUBLIC_RELEASE_PREPARATION_REPORT.md
+RELEASE_PREPARATION_STAGE_A_REPORT.md
+
+# Local test outputs & temporary run artifacts
+*.tmp
+*.bak
+

@@ -81,6 +81,106 @@ export function extractBearerToken(authHeader?: string | null): string {
 }
 
 /**
+ * Classifies Supabase Auth verification errors with precision.
+ * Distinguishes:
+ * - TOKEN_EXPIRED: Expired JWTs, session expiration.
+ * - INVALID_TOKEN: Cryptographic signature failure, malformed structure, untrusted token.
+ * - UNAUTHORIZED: Generic / unknown verification failure (fails closed).
+ *
+ * SECURITY INVARIANT:
+ * Never exposes raw error objects, internal URLs, database traces, or sensitive configuration in safeMessage.
+ */
+export function classifyAuthVerificationError(
+  error: { message?: string; name?: string; status?: number; code?: string } | null | undefined,
+  sanitizedToken?: string
+): { code: AuthErrorCode; safeMessage: string } {
+  // If token is visibly malformed (e.g. not 3 dot-separated base64 segments)
+  if (sanitizedToken) {
+    const segments = sanitizedToken.split('.');
+    if (segments.length !== 3) {
+      return {
+        code: 'INVALID_TOKEN',
+        safeMessage: 'Authentication token is malformed: Expected 3-part compact JWT format.',
+      };
+    }
+  }
+
+  if (!error) {
+    return {
+      code: 'INVALID_TOKEN',
+      safeMessage: 'Authentication token verification failed: No authenticated user returned.',
+    };
+  }
+
+  const message = (error.message || '').toLowerCase();
+  const name = error.name || '';
+  const code = (error.code || '').toLowerCase();
+
+  // 1. Signature failure (must be classified as INVALID_TOKEN, even if HTTP 401)
+  if (
+    message.includes('signature') ||
+    code === 'invalid_jwt_signature' ||
+    code === 'signature_invalid'
+  ) {
+    return {
+      code: 'INVALID_TOKEN',
+      safeMessage: 'Authentication token signature is invalid.',
+    };
+  }
+
+  // 2. Token Expiration (check explicit expiration signals, NOT status 401 alone)
+  if (
+    message.includes('expired') ||
+    code === 'token_expired' ||
+    code === 'session_expired' ||
+    name === 'AuthSessionMissingError'
+  ) {
+    return {
+      code: 'TOKEN_EXPIRED',
+      safeMessage: 'Authentication token has expired. Please sign in again.',
+    };
+  }
+
+  // 3. Malformed / segment parsing / bad JWT
+  if (
+    message.includes('malformed') ||
+    message.includes('segment') ||
+    message.includes('bad_jwt') ||
+    message.includes('parse') ||
+    message.includes('compact') ||
+    code === 'bad_jwt' ||
+    code === 'malformed_jwt'
+  ) {
+    return {
+      code: 'INVALID_TOKEN',
+      safeMessage: 'Authentication token is malformed or corrupted.',
+    };
+  }
+
+  // 4. Other invalid token errors (e.g. invalid claims, unrecognized issuer, invalid aud)
+  if (
+    message.includes('invalid') ||
+    message.includes('claim') ||
+    message.includes('issuer') ||
+    message.includes('audience') ||
+    message.includes('user not found') ||
+    message.includes('token') ||
+    code.includes('invalid')
+  ) {
+    return {
+      code: 'INVALID_TOKEN',
+      safeMessage: 'Authentication token is invalid or unverified.',
+    };
+  }
+
+  // 5. Fail closed for unknown or server errors (e.g. 5xx or unexpected network/client errors)
+  return {
+    code: 'UNAUTHORIZED',
+    safeMessage: 'Authentication verification failed. Please authenticate with a valid session.',
+  };
+}
+
+/**
  * Validates a Supabase access token, extracts verified user identity,
  * and queries the user's active family memberships.
  *
@@ -99,19 +199,24 @@ export async function authenticateSupabaseToken(
   }
 
   const sanitizedToken = token.trim();
+
+  // Validate structural 3-part compact JWT format upfront if no custom mock bypasses it
+  const segments = sanitizedToken.split('.');
+  if (segments.length !== 3 && !dependencies?.verifyUser) {
+    throw new AuthenticationError(
+      'Authentication token is malformed: Expected 3-part compact JWT format.',
+      'INVALID_TOKEN'
+    );
+  }
+
   let verifiedUser: { id: string; email?: string } | null = null;
 
   // 1. Verify token with Supabase Auth
   if (dependencies?.verifyUser) {
     const { user, error } = await dependencies.verifyUser(sanitizedToken);
     if (error || !user) {
-      const isExpired =
-        error?.message?.toLowerCase().includes('expired') ||
-        error?.name === 'AuthSessionMissingError';
-      throw new AuthenticationError(
-        `Token verification failed: ${error?.message || 'Invalid or expired token'}`,
-        isExpired ? 'TOKEN_EXPIRED' : 'INVALID_TOKEN'
-      );
+      const classification = classifyAuthVerificationError(error, sanitizedToken);
+      throw new AuthenticationError(classification.safeMessage, classification.code);
     }
     verifiedUser = user;
   } else {
@@ -125,12 +230,8 @@ export async function authenticateSupabaseToken(
 
     const { data, error } = await supabase.auth.getUser(sanitizedToken);
     if (error || !data?.user) {
-      const isExpired =
-        error?.message?.toLowerCase().includes('expired') || error?.status === 401;
-      throw new AuthenticationError(
-        `Token verification failed: ${error?.message || 'Invalid or expired token'}`,
-        isExpired ? 'TOKEN_EXPIRED' : 'INVALID_TOKEN'
-      );
+      const classification = classifyAuthVerificationError(error, sanitizedToken);
+      throw new AuthenticationError(classification.safeMessage, classification.code);
     }
 
     verifiedUser = {

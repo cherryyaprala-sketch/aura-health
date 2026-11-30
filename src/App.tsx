@@ -40,6 +40,21 @@ import { SettingsView } from './views/SettingsView';
 import { EmergencyModeOverlay } from './views/EmergencyModeOverlay';
 import { AddRecordModal } from './views/AddRecordModal';
 import { ExtractionReviewModal } from './views/ExtractionReviewModal';
+import { MemberModal, type MemberFormData } from './views/MemberModal';
+import { MedicationModal, type MedicationFormData } from './views/MedicationModal';
+import {
+  createPatient,
+  updatePatient,
+  resolveActiveFamilyId,
+  createMedication,
+  updateMedication,
+  confirmMedication,
+  markMedicationHistorical,
+  recordPrescriptionOmissionDiscrepancy,
+  createDocumentRecord,
+  saveExtractionDraft,
+  confirmAndPromoteExtractionDraft,
+} from './lib/supabaseDataService';
 import { AuthProvider, useAuth } from './features/auth/AuthContext';
 import { AuthScreen } from './features/auth/AuthScreen';
 
@@ -64,6 +79,21 @@ function AuthenticatedApp() {
   const [activeReviewDraftId, setActiveReviewDraftId] = useState<string | null>(null);
   const [viewingDocId, setViewingDocId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Sub-Stage C: Family Member Persistence State
+  const [memberModalOpen, setMemberModalOpen] = useState(false);
+  const [memberModalMode, setMemberModalMode] = useState<'add' | 'edit'>('add');
+  const [editingMember, setEditingMember] = useState<FamilyMember | null>(null);
+  const [isSavingMember, setIsSavingMember] = useState(false);
+  const [memberSaveError, setMemberSaveError] = useState<string | null>(null);
+
+  // Sub-Stage D: Medication Persistence State
+  const [medicationModalOpen, setMedicationModalOpen] = useState(false);
+  const [medicationModalMode, setMedicationModalMode] = useState<'create' | 'edit'>('create');
+  const [editingMedication, setEditingMedication] = useState<Medication | null>(null);
+  const [medicationMemberId, setMedicationMemberId] = useState<string>('mem-ramesh');
+  const [isSavingMedication, setIsSavingMedication] = useState(false);
+  const [medicationSaveError, setMedicationSaveError] = useState<string | null>(null);
 
   const notify = (message: string) => {
     setToastMessage(message);
@@ -135,62 +165,284 @@ function AuthenticatedApp() {
     setActiveTab('ask');
   };
 
-  const handleConfirmMedication = (medId: string) => {
+  const handleConfirmMedication = async (medId: string) => {
     const target = medications.find((m) => m.id === medId);
     if (!target) return;
 
-    setMedications((prev) => {
-      // If upgrading Telmisartan 20mg -> 40mg, move 20mg to historical
-      return prev.map((m) => {
-        if (m.id === medId) {
-          return {
-            ...m,
-            status: 'active',
-            verificationState: 'verified',
-            changeNote: undefined,
-          };
-        }
-        if (
-          target.name.toLowerCase() === m.name.toLowerCase() &&
-          m.memberId === target.memberId &&
-          m.id !== target.id &&
-          m.status === 'active'
-        ) {
-          return {
-            ...m,
-            status: 'historical',
-            verificationState: 'historical',
-            endDate: target.startDate,
-            timingNotes: `Replaced by ${target.dose} on ${target.startDate}`,
-          };
-        }
-        return m;
-      });
-    });
-
-    const member = members.find((m) => m.id === target.memberId);
-    appendAudit(`Confirmed medication ${target.name} ${target.dose}`, member?.fullName || 'Family');
-    notify(`${target.name} ${target.dose} confirmed as an active verified medicine.`);
-    void confirmMedicationInSupabase(medId);
-  };
-
-  const handleMarkHistorical = (medId: string) => {
-    const target = medications.find((m) => m.id === medId);
-    if (!target) return;
-    setMedications((prev) =>
-      prev.map((m) =>
-        m.id === medId
-          ? {
+    if (isDemoMode) {
+      setMedications((prev) => {
+        return prev.map((m) => {
+          if (m.id === medId) {
+            return {
+              ...m,
+              status: 'active',
+              verificationState: 'verified',
+              changeNote: undefined,
+            };
+          }
+          if (
+            target.name.toLowerCase() === m.name.toLowerCase() &&
+            m.memberId === target.memberId &&
+            m.id !== target.id &&
+            m.status === 'active'
+          ) {
+            return {
               ...m,
               status: 'historical',
               verificationState: 'historical',
-              endDate: '2026-11-15',
-            }
-          : m
-      )
+              endDate: target.startDate,
+              timingNotes: `Replaced by ${target.dose} on ${target.startDate}`,
+            };
+          }
+          return m;
+        });
+      });
+
+      const member = members.find((m) => m.id === target.memberId);
+      appendAudit(`Confirmed medication ${target.name} ${target.dose}`, member?.fullName || 'Family');
+      notify(`${target.name} ${target.dose} confirmed as an active verified medicine (Demo Mode).`);
+      return;
+    }
+
+    // Authenticated Mode
+    try {
+      const activeFamilyId = await resolveActiveFamilyId();
+      const res = await confirmMedication(medId, activeFamilyId);
+      if (!res.success) {
+        notify(`Persistence error: ${res.error?.message || 'Failed to confirm medication in database'}`);
+        return;
+      }
+      const refreshed = await loadFamilyWorkspace();
+      setMedications(refreshed.medications);
+      const member = members.find((m) => m.id === target.memberId);
+      appendAudit(`Confirmed medication in database: ${target.name} ${target.dose}`, member?.fullName || 'Family');
+      notify(`${target.name} ${target.dose} confirmed as active verified medicine in database.`);
+    } catch (err: any) {
+      notify(`Database error: ${err.message || 'Failed to update medication status'}`);
+    }
+  };
+
+  const handleMarkHistorical = async (medId: string) => {
+    const target = medications.find((m) => m.id === medId);
+    if (!target) return;
+
+    if (isDemoMode) {
+      setMedications((prev) =>
+        prev.map((m) =>
+          m.id === medId
+            ? {
+                ...m,
+                status: 'historical',
+                verificationState: 'historical',
+                endDate: new Date().toISOString().slice(0, 10),
+              }
+            : m
+        )
+      );
+      notify(`${target.name} moved to historical medications (Demo Mode).`);
+      return;
+    }
+
+    // Authenticated Mode
+    try {
+      const activeFamilyId = await resolveActiveFamilyId();
+      const res = await markMedicationHistorical(medId, activeFamilyId, {
+        endDate: new Date().toISOString().slice(0, 10),
+        timingNotes: 'Moved to historical regimens by caregiver',
+      });
+      if (!res.success) {
+        notify(`Persistence error: ${res.error?.message || 'Failed to move medication to historical in database'}`);
+        return;
+      }
+      const refreshed = await loadFamilyWorkspace();
+      setMedications(refreshed.medications);
+      notify(`${target.name} moved to historical medications in database.`);
+    } catch (err: any) {
+      notify(`Database error: ${err.message || 'Failed to update medication in database'}`);
+    }
+  };
+
+  const handleOpenAddMedication = (memberId: string) => {
+    setMedicationMemberId(memberId);
+    setEditingMedication(null);
+    setMedicationModalMode('create');
+    setMedicationSaveError(null);
+    setMedicationModalOpen(true);
+  };
+
+  const handleOpenEditMedication = (med: Medication) => {
+    setMedicationMemberId(med.memberId);
+    setEditingMedication(med);
+    setMedicationModalMode('edit');
+    setMedicationSaveError(null);
+    setMedicationModalOpen(true);
+  };
+
+  const handleSaveMedication = async (formData: MedicationFormData) => {
+    setIsSavingMedication(true);
+    setMedicationSaveError(null);
+
+    const targetMember = members.find((m) => m.id === medicationMemberId) || members[0];
+
+    // 1. DEMO MODE: Local synthetic state update
+    if (isDemoMode) {
+      if (medicationModalMode === 'edit' && editingMedication) {
+        setMedications((prev) =>
+          prev.map((m) =>
+            m.id === editingMedication.id
+              ? {
+                  ...m,
+                  name: formData.name,
+                  brandName: formData.brandName,
+                  genericName: formData.genericName,
+                  dose: formData.dose,
+                  formPackaging: formData.formPackaging,
+                  frequency: formData.frequency,
+                  timingNotes: formData.timingNotes,
+                  startDate: formData.startDate,
+                  endDate: formData.endDate,
+                  status: formData.status,
+                  verificationState: formData.verificationState,
+                  prescribedBy: formData.prescribedBy,
+                }
+              : m
+          )
+        );
+        appendAudit(`Updated medication: ${formData.name} ${formData.dose} for ${targetMember.fullName}`, 'Caregiver');
+        notify(`Updated ${formData.name} in ${targetMember.fullName}'s regimen (Demo Mode).`);
+      } else {
+        const newMed: Medication = {
+          id: `med-${Date.now()}`,
+          memberId: medicationMemberId,
+          name: formData.name,
+          brandName: formData.brandName,
+          genericName: formData.genericName || formData.name,
+          dose: formData.dose,
+          formPackaging: formData.formPackaging,
+          frequency: formData.frequency,
+          timingNotes: formData.timingNotes,
+          startDate: formData.startDate || new Date().toISOString().slice(0, 10),
+          endDate: formData.endDate,
+          status: formData.status,
+          verificationState: formData.verificationState,
+          prescribedBy: formData.prescribedBy || targetMember.primaryDoctor.name,
+          sourceTitle: formData.sourceTitle || 'Caregiver Verified Entry',
+        };
+        setMedications((prev) => [newMed, ...prev]);
+        appendAudit(`Recorded new medication: ${formData.name} ${formData.dose} for ${targetMember.fullName}`, 'Caregiver');
+        notify(`Added ${formData.name} ${formData.dose} to ${targetMember.fullName}'s regimen (Demo Mode).`);
+      }
+      setIsSavingMedication(false);
+      setMedicationModalOpen(false);
+      return;
+    }
+
+    // 2. AUTHENTICATED MODE: Persist directly to Supabase via service layer
+    try {
+      const activeFamilyId = await resolveActiveFamilyId();
+
+      if (medicationModalMode === 'edit' && editingMedication) {
+        const res = await updateMedication(editingMedication.id, activeFamilyId, {
+          recordedName: formData.name,
+          normalizedName: formData.genericName,
+          strength: formData.dose,
+          form: formData.formPackaging,
+          instructions: formData.frequency,
+          startDate: formData.startDate,
+          endDate: formData.endDate,
+          status: formData.status,
+          verificationState: formData.verificationState,
+          prescribingDoctor: formData.prescribedBy,
+          metadata: {
+            timingNotes: formData.timingNotes,
+            sourceTitle: formData.sourceTitle,
+          },
+        });
+
+        if (!res.success) {
+          throw res.error || new Error('Failed to update medication in database');
+        }
+
+        const refreshed = await loadFamilyWorkspace();
+        setMedications(refreshed.medications);
+        appendAudit(`Updated medication in database: ${formData.name} ${formData.dose}`, 'Caregiver');
+        notify(`Successfully updated ${formData.name} in database.`);
+      } else {
+        const res = await createMedication({
+          familyId: activeFamilyId,
+          patientId: medicationMemberId,
+          recordedName: formData.name,
+          normalizedName: formData.genericName,
+          strength: formData.dose,
+          form: formData.formPackaging,
+          instructions: formData.frequency,
+          startDate: formData.startDate,
+          endDate: formData.endDate,
+          status: formData.status,
+          verificationState: formData.verificationState,
+          prescribingDoctor: formData.prescribedBy,
+          metadata: {
+            timingNotes: formData.timingNotes,
+            sourceTitle: formData.sourceTitle,
+          },
+        });
+
+        if (!res.success || !res.data?.medicationId) {
+          throw res.error || new Error('Failed to save medication to database');
+        }
+
+        const refreshed = await loadFamilyWorkspace();
+        setMedications(refreshed.medications);
+        appendAudit(`Created medication in database: ${formData.name} ${formData.dose}`, 'Caregiver');
+        notify(`Successfully saved ${formData.name} to database.`);
+      }
+
+      setIsSavingMedication(false);
+      setMedicationModalOpen(false);
+    } catch (err: any) {
+      setIsSavingMedication(false);
+      const safeMsg = err.message || 'Database write failed';
+      setMedicationSaveError(safeMsg);
+      notify(`Persistence error: ${safeMsg}`);
+    }
+  };
+
+  const handleRecordOmission = async (params: {
+    patientId: string;
+    omittedDrugName: string;
+    explanation: string;
+  }) => {
+    const member = members.find((m) => m.id === params.patientId);
+    appendAudit(
+      `Prescription omission logged: ${params.omittedDrugName} preserved as active chronic therapy`,
+      member?.fullName || 'Family'
     );
-    notify(`${target.name} moved to historical medications.`);
-    void markMedicationHistoricalInSupabase(medId);
+
+    if (!isDemoMode) {
+      try {
+        const activeFamilyId = await resolveActiveFamilyId();
+        const res = await recordPrescriptionOmissionDiscrepancy({
+          familyId: activeFamilyId,
+          patientId: params.patientId,
+          omittedDrugName: params.omittedDrugName,
+          comparedPrescriptions: {
+            priorDocTitle: 'July GP Regimen',
+            latestDocTitle: 'Oct 28 Cardiology Prescription',
+          },
+          explanation: params.explanation,
+        });
+
+        if (res.success) {
+          notify(`Omission discrepancy recorded in clinical safety log for ${member?.fullName || 'patient'}.`);
+        } else {
+          notify(`Warning: ${res.error?.message || 'Failed to record omission event in database.'}`);
+        }
+      } catch (err: any) {
+        notify(`Omission log error: ${err.message || 'Could not persist omission event.'}`);
+      }
+    } else {
+      notify(`Prescription omission safeguard logged for ${member?.fullName || 'patient'} (Demo Mode).`);
+    }
   };
 
   const handleConfirmNoAllergies = (memberId: string) => {
@@ -204,6 +456,132 @@ function AuthenticatedApp() {
     const member = members.find((m) => m.id === memberId);
     appendAudit('Verified no known drug allergies', member?.fullName || 'Family');
     notify(`${member?.fullName}'s allergy status verified as No known drug allergies.`);
+  };
+
+  const handleOpenAddMember = () => {
+    setEditingMember(null);
+    setMemberModalMode('add');
+    setMemberSaveError(null);
+    setMemberModalOpen(true);
+  };
+
+  const handleOpenEditMember = (member: FamilyMember) => {
+    setEditingMember(member);
+    setMemberModalMode('edit');
+    setMemberSaveError(null);
+    setMemberModalOpen(true);
+  };
+
+  const handleSaveMember = async (formData: MemberFormData) => {
+    setIsSavingMember(true);
+    setMemberSaveError(null);
+
+    // 1. DEMO MODE: Local synthetic state update
+    if (isDemoMode) {
+      if (memberModalMode === 'edit' && editingMember) {
+        setMembers((prev) =>
+          prev.map((m) =>
+            m.id === editingMember.id
+              ? {
+                  ...m,
+                  fullName: formData.fullName,
+                  familyRoleLabel: formData.familyRoleLabel,
+                  age: formData.age,
+                  bloodGroup: formData.bloodGroup,
+                  emergencyEnabled: formData.emergencyEnabled,
+                  emergencyContact: formData.emergencyContact,
+                  primaryDoctor: formData.primaryDoctor,
+                  lastVerifiedAt: new Date().toISOString().slice(0, 10),
+                }
+              : m
+          )
+        );
+        appendAudit(`Updated member profile (Demo Mode): ${formData.fullName}`, 'Caregiver');
+        notify(`Updated ${formData.fullName}'s profile (Demo Mode).`);
+      } else {
+        const newMember: FamilyMember = {
+          id: `mem-${Date.now()}`,
+          fullName: formData.fullName,
+          familyRoleLabel: formData.familyRoleLabel,
+          age: formData.age,
+          bloodGroup: formData.bloodGroup,
+          bloodGroupVerified: 'needs_confirmation',
+          allergyStatus: 'unknown_needs_confirmation',
+          allergies: [],
+          conditions: [],
+          emergencyContact: formData.emergencyContact,
+          primaryDoctor: formData.primaryDoctor,
+          emergencyEnabled: formData.emergencyEnabled,
+          lastVerifiedAt: new Date().toISOString().slice(0, 10),
+          lastSyncedAt: new Date().toISOString(),
+          permissionRole: 'Member (View & Add)',
+        };
+        setMembers((prev) => [...prev, newMember]);
+        appendAudit(`Added family member (Demo Mode): ${formData.fullName}`, 'Caregiver');
+        notify(`Added ${formData.fullName} to family (Demo Mode).`);
+      }
+      setIsSavingMember(false);
+      setMemberModalOpen(false);
+      return;
+    }
+
+    // 2. AUTHENTICATED MODE: Genuine Two-Way Supabase Database Persistence
+    try {
+      const activeFamilyId = await resolveActiveFamilyId();
+
+      if (memberModalMode === 'edit' && editingMember) {
+        const result = await updatePatient(editingMember.id, activeFamilyId, {
+          displayName: formData.fullName,
+          relationship: formData.familyRoleLabel,
+          bloodGroup: formData.bloodGroup,
+          emergencyProfileEnabled: formData.emergencyEnabled,
+          emergencyContact: formData.emergencyContact,
+          primaryDoctor: formData.primaryDoctor,
+        });
+
+        if (!result.success || result.error) {
+          throw result.error || new Error('Failed to update member in database');
+        }
+
+        // Successfully updated in database -> reload from database
+        const refreshed = await loadFamilyWorkspace();
+        setMembers(refreshed.members);
+        appendAudit(`Updated member profile in database: ${formData.fullName}`, 'Caregiver');
+        notify(`Successfully updated ${formData.fullName} in database.`);
+      } else {
+        const birthYear = new Date().getFullYear() - (formData.age || 40);
+        const dateOfBirth = `${birthYear}-01-01`;
+
+        const result = await createPatient({
+          familyId: activeFamilyId,
+          displayName: formData.fullName,
+          relationship: formData.familyRoleLabel,
+          bloodGroup: formData.bloodGroup,
+          dateOfBirth,
+          emergencyProfileEnabled: formData.emergencyEnabled,
+          emergencyContact: formData.emergencyContact,
+          primaryDoctor: formData.primaryDoctor,
+        });
+
+        if (!result.success || !result.data?.patientId) {
+          throw result.error || new Error('Failed to create member in database');
+        }
+
+        // Successfully created in database -> reload from database
+        const refreshed = await loadFamilyWorkspace();
+        setMembers(refreshed.members);
+        appendAudit(`Created family member in database: ${formData.fullName}`, 'Caregiver');
+        notify(`Successfully saved ${formData.fullName} to database.`);
+      }
+
+      setIsSavingMember(false);
+      setMemberModalOpen(false);
+    } catch (err: any) {
+      setIsSavingMember(false);
+      const safeMsg = err.message || 'Database write failed';
+      setMemberSaveError(safeMsg);
+      notify(`Persistence error: ${safeMsg}`);
+    }
   };
 
   const handleExtractedReady = (payload: {
@@ -253,9 +631,45 @@ function AuthenticatedApp() {
     setAddRecordOpen(false);
     setActiveReviewDraftId(draftId);
     appendAudit(`Extracted ${payload.fields.length} candidate fields (${payload.modelUsed})`, member?.fullName || 'Family');
+
+    // If authenticated mode, persist document metadata & extraction draft in Supabase
+    if (!isDemoMode) {
+      void (async () => {
+        try {
+          const activeFamilyId = await resolveActiveFamilyId();
+          const docRes = await createDocumentRecord({
+            id: docId,
+            familyId: activeFamilyId,
+            patientId: payload.memberId,
+            originalFilename: payload.title,
+            documentType: payload.documentType,
+            mimeType: payload.documentType === 'medicine_packaging' ? 'image/jpeg' : 'application/pdf',
+            sizeBytes: 1024,
+            storageKey: payload.storageKey || `${activeFamilyId}/${payload.memberId}/${docId}_${payload.title.replace(/\s+/g, '_')}`,
+            documentDate: payload.date,
+            summary: `Uploaded for extraction (${payload.modelUsed})`,
+            rawExcerpt: payload.rawText,
+            processingStatus: 'needs_review',
+          });
+
+          if (docRes.success) {
+            await saveExtractionDraft({
+              id: draftId,
+              documentId: docId,
+              familyId: activeFamilyId,
+              rawText: payload.rawText,
+              extractedFields: payload.fields,
+              status: 'needs_review',
+            });
+          }
+        } catch {
+          // Graceful fallback for offline / demo mode
+        }
+      })();
+    }
   };
 
-  const handleConfirmAndPromoteDraft = (draftId: string, updatedFields: ExtractedField[]) => {
+  const handleConfirmAndPromoteDraft = async (draftId: string, updatedFields: ExtractedField[]) => {
     const draft = drafts.find((d) => d.id === draftId);
     if (!draft) return;
 
@@ -323,8 +737,34 @@ function AuthenticatedApp() {
         )
       );
     } else {
-      // Promote any newly extracted medication fields into active verified meds
+      // Promote any newly extracted medication fields into active or staged meds
       const medFields = updatedFields.filter((f) => f.category === 'medication' && f.value.trim().length > 0);
+      const isPackaging = draft.documentType === 'medicine_packaging';
+
+      // Extract packaging details (batch, expiry, manufacturer, form)
+      const packagingDetails = updatedFields.filter((f) => f.category === 'packaging_detail');
+      const formPackagingField = packagingDetails.find(
+        (f) => f.label.toLowerCase().includes('form') || f.label.toLowerCase().includes('packaging')
+      );
+      const batchField = packagingDetails.find(
+        (f) => f.label.toLowerCase().includes('batch') || f.label.toLowerCase().includes('b.no')
+      );
+      const expField = packagingDetails.find(
+        (f) => f.label.toLowerCase().includes('exp') || f.label.toLowerCase().includes('expiry')
+      );
+      const mfrField = packagingDetails.find(
+        (f) => f.label.toLowerCase().includes('mfr') || f.label.toLowerCase().includes('manufacturer')
+      );
+
+      let timingNotesFromPackaging = '';
+      if (isPackaging) {
+        const parts: string[] = [];
+        if (batchField) parts.push(`Batch: ${batchField.value}`);
+        if (expField) parts.push(`Exp: ${expField.value}`);
+        if (mfrField) parts.push(`Mfr: ${mfrField.value}`);
+        timingNotesFromPackaging = parts.length > 0 ? parts.join(' · ') : 'Photographed packaging';
+      }
+
       if (medFields.length > 0) {
         const addedMeds: Medication[] = medFields.map((f, i) => {
           const lookup = lookupMedicineReference(
@@ -338,17 +778,42 @@ function AuthenticatedApp() {
             brandName: f.brandName || lookup.brandName,
             genericName: f.activeIngredient || lookup.activeIngredient,
             dose: f.value.split(' ').slice(1).join(' ') || 'As directed',
-            frequency: 'As prescribed',
-            status: 'active',
-            verificationState: 'verified',
+            formPackaging: formPackagingField?.value,
+            // Packaging safety invariant: never infer frequency or active status from packaging
+            frequency: isPackaging
+              ? 'Frequency not specified on packaging (Requires prescription confirmation)'
+              : 'As prescribed',
+            timingNotes: isPackaging ? timingNotesFromPackaging : undefined,
+            status: isPackaging ? 'needs_confirmation' : 'active',
+            verificationState: isPackaging ? 'from_record' : 'verified',
             identityOutcome: f.identityOutcome || lookup.identityOutcome,
             referenceSource: f.referenceSource || lookup.referenceSource,
             startDate: draft.createdAt,
             sourceDocId: draft.documentId,
             sourceTitle: draft.documentTitle,
+            changeNote: isPackaging
+              ? 'Extracted from photographed packaging; requires doctor confirmation of prescription and daily dosage.'
+              : undefined,
           };
         });
         setMedications((prev) => [...addedMeds, ...prev]);
+      }
+
+      // If authenticated with Supabase, persist promoted fields and update extraction draft
+      if (!isDemoMode) {
+        try {
+          const activeFamilyId = await resolveActiveFamilyId();
+          void confirmAndPromoteExtractionDraft({
+            draftId: draft.id,
+            familyId: activeFamilyId,
+            patientId: draft.memberId,
+            documentId: draft.documentId,
+            documentType: draft.documentType,
+            confirmedFields: updatedFields,
+          });
+        } catch {
+          // Non-blocking in demo/offline mode
+        }
       }
     }
 
@@ -359,12 +824,14 @@ function AuthenticatedApp() {
       )
     );
 
-    // 5. Promote or add timeline event as Verified
+    // 5. Promote or add timeline event
     setTimeline((prev) => {
       const existing = prev.some((t) => t.sourceDocId === draft.documentId);
       if (existing) {
         return prev.map((t) =>
-          t.sourceDocId === draft.documentId ? { ...t, verificationState: 'verified' } : t
+          t.sourceDocId === draft.documentId
+            ? { ...t, verificationState: draft.documentType === 'medicine_packaging' ? 'from_record' : 'verified' }
+            : t
         );
       }
       return [
@@ -372,7 +839,10 @@ function AuthenticatedApp() {
           id: `evt-${Date.now()}`,
           memberId: draft.memberId,
           category: draft.documentType === 'lab_report' ? 'lab_report' : 'prescription',
-          title: `${draft.documentTitle} verified`,
+          title:
+            draft.documentType === 'medicine_packaging'
+              ? `${draft.documentTitle} staged`
+              : `${draft.documentTitle} verified`,
           date: draft.createdAt,
           clinicianOrSource: member?.fullName || 'Caregiver Upload',
           summary: updatedFields
@@ -381,7 +851,7 @@ function AuthenticatedApp() {
             .slice(0, 2)
             .join(' · '),
           details: updatedFields.map((f) => `${f.label}: ${f.value}`),
-          verificationState: 'verified',
+          verificationState: draft.documentType === 'medicine_packaging' ? 'from_record' : 'verified',
           sourceDocId: draft.documentId,
           sourceTitle: draft.documentTitle,
         },
@@ -391,7 +861,11 @@ function AuthenticatedApp() {
 
     setActiveReviewDraftId(null);
     appendAudit(`Confirmed and promoted "${draft.documentTitle}"`, member?.fullName || 'Family');
-    notify(`Verified and saved updates to ${member?.fullName || 'family'}'s health record.`);
+    notify(
+      draft.documentType === 'medicine_packaging'
+        ? `Staged photographed packaging for ${member?.fullName || 'family'} (Needs confirmation).`
+        : `Verified and saved updates to ${member?.fullName || 'family'}'s health record.`
+    );
   };
 
   const handleExportJson = () => {
@@ -482,6 +956,8 @@ function AuthenticatedApp() {
             setSelectedMemberId(id);
             setActiveTab('doctor_brief');
           }}
+          onOpenAddMember={handleOpenAddMember}
+          onEditMember={handleOpenEditMember}
         />
       )}
 
@@ -505,6 +981,7 @@ function AuthenticatedApp() {
           }}
           onViewDocument={(docId) => setViewingDocId(docId)}
           onConfirmNoAllergies={handleConfirmNoAllergies}
+          onEditMember={handleOpenEditMember}
         />
       )}
 
@@ -523,6 +1000,9 @@ function AuthenticatedApp() {
           onConfirmMedication={handleConfirmMedication}
           onMarkHistorical={handleMarkHistorical}
           onViewSourceDocument={(docId) => setViewingDocId(docId)}
+          onOpenAddMedication={handleOpenAddMedication}
+          onEditMedication={handleOpenEditMedication}
+          onRecordOmission={handleRecordOmission}
         />
       )}
 
@@ -626,6 +1106,11 @@ function AuthenticatedApp() {
       {/* AI Extraction Review Modal */}
       <ExtractionReviewModal
         draft={activeReviewDraft}
+        document={
+          activeReviewDraft
+            ? documents.find((d) => d.id === activeReviewDraft.documentId)
+            : undefined
+        }
         member={
           activeReviewDraft
             ? members.find((m) => m.id === activeReviewDraft.memberId)
@@ -644,6 +1129,36 @@ function AuthenticatedApp() {
           const found = drafts.find((d) => d.documentId === docId && d.status === 'pending_review');
           if (found) setActiveReviewDraftId(found.id);
         }}
+      />
+
+      {/* Member Creation & Edit Modal (Sub-Stage C Persistence) */}
+      <MemberModal
+        isOpen={memberModalOpen}
+        mode={memberModalMode}
+        initialMember={editingMember}
+        isSaving={isSavingMember}
+        error={memberSaveError}
+        onClose={() => {
+          if (!isSavingMember) setMemberModalOpen(false);
+        }}
+        onSave={handleSaveMember}
+      />
+
+      {/* Medication Creation & Edit Modal (Sub-Stage D Persistence) */}
+      <MedicationModal
+        isOpen={medicationModalOpen}
+        mode={medicationModalMode}
+        initialData={editingMedication}
+        memberName={
+          members.find((m) => m.id === medicationMemberId)?.fullName || 'Family Member'
+        }
+        memberId={medicationMemberId}
+        isSaving={isSavingMedication}
+        error={medicationSaveError}
+        onClose={() => {
+          if (!isSavingMedication) setMedicationModalOpen(false);
+        }}
+        onSave={handleSaveMedication}
       />
     </>
   );

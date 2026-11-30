@@ -68,22 +68,22 @@ export function TimelineView({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-[#1E2725]">Health Timeline</h1>
-        <p className="mt-1 text-[16px] text-[#52605C]">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1B2422]">Health Timeline</h1>
+        <p className="mt-1 text-[16px] text-[#485652]">
           Chronological record of prescriptions, lab tests, doctor visits, and home vitals with source provenance.
         </p>
       </div>
 
       {/* Filters */}
-      <div className="rounded-2xl border border-[#E2E0D8] bg-white p-4 space-y-3">
+      <div className="rounded-2xl border border-[#E3DFD5] bg-white p-4 space-y-3 shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setSelectedMemberId('all')}
             className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
               selectedMemberId === 'all'
-                ? 'bg-[#176B61] text-white'
-                : 'bg-[#F7F7F4] text-[#52605C] hover:text-[#1E2725]'
+                ? 'bg-[#176B61] text-white shadow-xs'
+                : 'bg-[#FBFBF9] text-[#485652] hover:text-[#1B2422]'
             }`}
           >
             All Family
@@ -95,8 +95,8 @@ export function TimelineView({
               onClick={() => setSelectedMemberId(m.id)}
               className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
                 selectedMemberId === m.id
-                  ? 'bg-[#176B61] text-white'
-                  : 'bg-[#F7F7F4] text-[#52605C] hover:text-[#1E2725]'
+                  ? 'bg-[#176B61] text-white shadow-xs'
+                  : 'bg-[#FBFBF9] text-[#485652] hover:text-[#1B2422]'
               }`}
             >
               {m.familyRoleLabel} ({m.fullName.split(' ')[0]})
@@ -104,7 +104,7 @@ export function TimelineView({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-[#E2E0D8] pt-3">
+        <div className="flex flex-wrap items-center gap-2 border-t border-[#E3DFD5] pt-3">
           {CATEGORY_OPTIONS.map((cat) => (
             <button
               key={cat.id}
@@ -113,7 +113,7 @@ export function TimelineView({
               className={`min-h-[36px] rounded-lg border px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
                 selectedCategory === cat.id
                   ? 'border-[#176B61] bg-[#E8F2F0] text-[#0F4B44]'
-                  : 'border-[#E2E0D8] bg-white text-[#52605C] hover:text-[#1E2725]'
+                  : 'border-[#E3DFD5] bg-white text-[#485652] hover:text-[#1B2422]'
               }`}
             >
               {cat.label}
@@ -124,12 +124,12 @@ export function TimelineView({
 
       {/* Chronological Event Stream */}
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-[#E2E0D8] bg-white p-8 text-center">
-          <p className="text-[16px] font-medium text-[#1E2725]">No timeline events match this filter.</p>
-          <p className="text-sm text-[#52605C] mt-1">Try switching the family member or event category above.</p>
+        <div className="rounded-2xl border border-[#E3DFD5] bg-white p-8 text-center shadow-xs">
+          <p className="text-[16px] font-medium text-[#1B2422]">No timeline events match this filter.</p>
+          <p className="text-sm text-[#485652] mt-1">Try switching the family member or event category above.</p>
         </div>
       ) : (
-        <div className="divide-y divide-[#E2E0D8] rounded-2xl border border-[#E2E0D8] bg-white">
+        <div className="divide-y divide-[#E3DFD5] rounded-2xl border border-[#E3DFD5] bg-white shadow-xs">
           {filtered.map((evt) => {
             const member = members.find((m) => m.id === evt.memberId);
             return (
@@ -137,15 +137,15 @@ export function TimelineView({
                 key={evt.id}
                 type="button"
                 onClick={() => setActiveEvent(evt)}
-                className="w-full text-left p-5 transition-colors hover:bg-[#F7F7F4] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                className="w-full text-left p-5 transition-colors hover:bg-[#FBFBF9] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="flex items-start gap-3.5 min-w-0">
                   <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E8F2F0] text-[#176B61]">
                     {renderCategoryIcon(evt.category)}
                   </div>
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#6D7A76] tabular-nums">
-                      <span className="font-semibold text-[#1E2725]">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#667672] tabular-nums">
+                      <span className="font-semibold text-[#1B2422]">
                         {member ? `${member.fullName} (${member.familyRoleLabel})` : 'Family'}
                       </span>
                       <span aria-hidden="true">·</span>
@@ -153,8 +153,8 @@ export function TimelineView({
                       <span aria-hidden="true">·</span>
                       <span>{evt.clinicianOrSource}</span>
                     </div>
-                    <h2 className="text-lg font-semibold text-[#1E2725] mt-0.5">{evt.title}</h2>
-                    <p className="text-sm text-[#52605C] mt-1">{evt.summary}</p>
+                    <h2 className="text-lg font-semibold text-[#1B2422] mt-0.5">{evt.title}</h2>
+                    <p className="text-sm text-[#485652] mt-1">{evt.summary}</p>
                   </div>
                 </div>
                 <div className="shrink-0 self-start sm:self-center">
@@ -174,22 +174,22 @@ export function TimelineView({
           aria-modal="true"
           aria-labelledby="timeline-drawer-title"
         >
-          <div className="w-full max-w-xl rounded-t-2xl sm:rounded-2xl border border-[#E2E0D8] bg-white shadow-xl max-h-[90vh] flex flex-col">
-            <div className="flex items-start justify-between gap-4 border-b border-[#E2E0D8] px-5 py-4">
+          <div className="w-full max-w-xl rounded-t-2xl sm:rounded-2xl border border-[#E3DFD5] bg-white shadow-xl max-h-[90vh] flex flex-col">
+            <div className="flex items-start justify-between gap-4 border-b border-[#E3DFD5] px-5 py-4">
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <StatusLabel state={activeEvent.verificationState} />
-                  <span className="text-xs text-[#6D7A76] tabular-nums">{activeEvent.date}</span>
+                  <span className="text-xs text-[#667672] tabular-nums">{activeEvent.date}</span>
                 </div>
-                <h2 id="timeline-drawer-title" className="text-lg font-semibold text-[#1E2725]">
+                <h2 id="timeline-drawer-title" className="text-lg font-semibold text-[#1B2422]">
                   {activeEvent.title}
                 </h2>
-                <p className="text-sm text-[#52605C] mt-0.5">{activeEvent.clinicianOrSource}</p>
+                <p className="text-sm text-[#485652] mt-0.5">{activeEvent.clinicianOrSource}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveEvent(null)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E0D8] text-[#52605C] hover:text-[#1E2725]"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E3DFD5] text-[#485652] hover:text-[#1B2422] transition-colors"
                 aria-label="Close event details"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -197,10 +197,10 @@ export function TimelineView({
             </div>
 
             <div className="overflow-y-auto px-5 py-5 space-y-4">
-              <p className="text-[16px] text-[#1E2725]">{activeEvent.summary}</p>
-              <div className="rounded-xl border border-[#E2E0D8] bg-[#F7F7F4] p-4 space-y-2">
-                <h3 className="text-xs font-semibold text-[#52605C]">Recorded Details</h3>
-                <ul className="space-y-1.5 text-sm text-[#1E2725]">
+              <p className="text-[16px] text-[#1B2422] leading-relaxed">{activeEvent.summary}</p>
+              <div className="rounded-xl border border-[#E3DFD5] bg-[#FBFBF9] p-4 space-y-2">
+                <h3 className="text-xs font-semibold text-[#485652]">Recorded Details</h3>
+                <ul className="space-y-1.5 text-sm text-[#1B2422]">
                   {activeEvent.details.map((line, i) => (
                     <li key={i}>• {line}</li>
                   ))}
@@ -208,7 +208,7 @@ export function TimelineView({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E2E0D8] px-5 py-4 bg-[#F7F7F4] rounded-b-2xl">
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E3DFD5] px-5 py-4 bg-[#FBFBF9] rounded-b-2xl">
               {activeEvent.sourceDocId && (
                 <button
                   type="button"
@@ -217,7 +217,7 @@ export function TimelineView({
                     setActiveEvent(null);
                     onViewSourceDocument(docId);
                   }}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#176B61] px-4 py-2 text-sm font-semibold text-white hover:bg-[#12564E] whitespace-nowrap"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#176B61] px-4 py-2 text-sm font-semibold text-white hover:bg-[#12564E] shadow-xs transition-colors whitespace-nowrap"
                 >
                   <FileText className="h-4 w-4" aria-hidden="true" />
                   <span>View Original Source</span>
@@ -226,7 +226,7 @@ export function TimelineView({
               <button
                 type="button"
                 onClick={() => setActiveEvent(null)}
-                className="inline-flex min-h-[44px] items-center rounded-xl border border-[#E2E0D8] bg-white px-4 py-2 text-sm font-medium text-[#1E2725] hover:bg-[#F0EFEA]"
+                className="inline-flex min-h-[44px] items-center rounded-xl border border-[#E3DFD5] bg-white px-4 py-2 text-sm font-medium text-[#1B2422] hover:bg-[#F3F1EC] transition-colors"
               >
                 Close
               </button>

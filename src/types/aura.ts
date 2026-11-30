@@ -27,7 +27,8 @@ export type DocumentType =
   | 'lab_report'
   | 'visit_note'
   | 'discharge_summary'
-  | 'manual_note';
+  | 'manual_note'
+  | 'medicine_packaging';
 
 export type TimelineCategory =
   | 'prescription'
@@ -173,7 +174,7 @@ export interface TimelineEvent {
 
 export interface ExtractedField {
   id: string;
-  category: 'patient' | 'doctor' | 'date' | 'medication' | 'allergy' | 'condition' | 'lab';
+  category: 'patient' | 'doctor' | 'date' | 'medication' | 'allergy' | 'condition' | 'lab' | 'packaging_detail';
   label: string;
   value: string;
   secondaryValue?: string;

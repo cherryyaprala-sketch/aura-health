@@ -154,7 +154,11 @@ export async function loadFamilyWorkspace(): Promise<FamilyWorkspaceData> {
         age,
         bloodGroup: p.blood_group || 'O+',
         bloodGroupVerified: 'verified',
-        allergyStatus: allergies.length > 0 ? 'known' : 'none_known',
+        allergyStatus: allergies.length > 0
+          ? 'known'
+          : p.metadata?.allergyStatus === 'none_known'
+            ? 'none_known'
+            : 'unknown_needs_confirmation',
         allergies,
         conditions,
         emergencyContact: {

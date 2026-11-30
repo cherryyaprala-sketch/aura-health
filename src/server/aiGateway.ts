@@ -359,10 +359,19 @@ export async function extractDocumentStaging(
   const safeText = trimmedText.length > 0 ? quarantineUntrustedText(trimmedText) : '';
 
   const promptText = `Extract structured clinical facts from the provided medical record for patient "${memberName}" (document type: ${documentType}).
-Return ONLY a JSON object: {"fields":[{"category":"patient|doctor|date|medication|allergy|condition|lab","label":"...","value":"...","brandName":"...","activeIngredient":"...","ocrClarity":"High clarity|Check handwriting|Low clarity","notes":"..."}]}.
+Return ONLY a JSON object: {"fields":[{"category":"patient|doctor|date|medication|allergy|condition|lab|packaging_detail","label":"...","value":"...","brandName":"...","activeIngredient":"...","ocrClarity":"High clarity|Check handwriting|Low clarity","notes":"..."}]}.
 Rules:
 - Separate brandName from activeIngredient (generic) for every medication.
 - Never invent values not clearly visible in the document.
+${
+  documentType === 'medicine_packaging'
+    ? `- For medicine packaging, extract:
+  1. brandName: Printed proprietary brand (e.g. Glycomet 500 SR)
+  2. activeIngredient: Generic molecule name and strength (e.g. Metformin Hydrochloride 500mg)
+  3. category "packaging_detail" for batch/lot number, expiry date, manufacturer, and packaging form (e.g. Strip of 10 Tablets)
+  4. CRITICAL SAFETY INVARIANT: Never infer dosage frequency or daily schedule from packaging—mark frequency as not specified on packaging.`
+    : ''
+}
 ${safeText ? `\nAdditional caregiver text:\n${safeText}` : ''}`;
 
   const mapRawFields = (rawFields: unknown[], modelLabel: string): { fields: ExtractedField[]; modelUsed: string } => {
@@ -377,7 +386,7 @@ ${safeText ? `\nAdditional caregiver text:\n${safeText}` : ''}`;
         notes?: string;
       };
       const cat = f.category || 'condition';
-      const validCat = (['patient', 'doctor', 'date', 'medication', 'allergy', 'condition', 'lab'].includes(cat)
+      const validCat = (['patient', 'doctor', 'date', 'medication', 'allergy', 'condition', 'lab', 'packaging_detail'].includes(cat)
         ? cat
         : 'condition') as ExtractedField['category'];
 
@@ -489,6 +498,139 @@ ${safeText ? `\nAdditional caregiver text:\n${safeText}` : ''}`;
 
   // 4. Deterministic clinical parser ONLY for literal user-supplied/sample text
   logSafeServerEvent('extract_fallback', 'fallback', 'in_process_parser');
+
+  if (documentType === 'medicine_packaging') {
+    const pkgFields: ExtractedField[] = [
+      {
+        id: `ext-p-${Date.now()}`,
+        category: 'patient',
+        label: 'Family Member',
+        value: memberName,
+        ocrClarity: 'High clarity',
+        state: 'confirmed',
+        notes: 'Associated family member profile.',
+      },
+      {
+        id: `ext-dt-${Date.now()}`,
+        category: 'date',
+        label: 'Intake Date',
+        value: extractDateGuess(trimmedText) || new Date().toISOString().slice(0, 10),
+        ocrClarity: 'High clarity',
+        state: 'confirmed',
+      },
+    ];
+
+    // Manufacturer extraction
+    const mfrMatch = trimmedText.match(/(?:Mfr|Mfg(?: by)?|Manufacturer|Marketed by)[:\s]+([^|;\n]+)/i);
+    if (mfrMatch) {
+      pkgFields.push({
+        id: `ext-pkg-mfr-${Date.now()}`,
+        category: 'packaging_detail',
+        label: 'Manufacturer',
+        value: mfrMatch[1].trim(),
+        ocrClarity: 'High clarity',
+        state: 'confirmed',
+      });
+    }
+
+    // Batch / Lot number extraction
+    const batchMatch = trimmedText.match(/(?:B\.?No\.?|Batch(?:\s+No\.?)?|Lot)[:\s]*([A-Za-z0-9-]+)/i);
+    if (batchMatch) {
+      pkgFields.push({
+        id: `ext-pkg-batch-${Date.now()}`,
+        category: 'packaging_detail',
+        label: 'Batch Number',
+        value: batchMatch[1].trim(),
+        ocrClarity: 'High clarity',
+        state: 'confirmed',
+      });
+    }
+
+    // Expiry date extraction
+    const expMatch = trimmedText.match(/(?:EXP(?:IRY)?\.?|Exp\.?\s*Date)[:\s]*([0-9]{1,2}[\/.-][0-9]{2,4}|[A-Za-z]{3}\s*[0-9]{2,4})/i);
+    if (expMatch) {
+      pkgFields.push({
+        id: `ext-pkg-exp-${Date.now()}`,
+        category: 'packaging_detail',
+        label: 'Expiry Date',
+        value: expMatch[1].trim(),
+        ocrClarity: 'High clarity',
+        state: 'confirmed',
+      });
+    }
+
+    // Packaging form extraction
+    const formMatch = trimmedText.match(/\b(Strip of \d+ [A-Za-z]+|Bottle of \d+\s?(?:ml|tablets|capsules)|Box of \d+ [A-Za-z]+|Blister pack|Tablet strip|Syrup bottle|Carton)\b/i);
+    if (formMatch) {
+      pkgFields.push({
+        id: `ext-pkg-form-${Date.now()}`,
+        category: 'packaging_detail',
+        label: 'Packaging Form',
+        value: formMatch[1].trim(),
+        ocrClarity: 'High clarity',
+        state: 'confirmed',
+      });
+    }
+
+    // Medicine identification: Look for branded product name & generic molecule
+    const textWithoutPrefix = trimmedText.replace(
+      /^(?:Medicine\s+Packaging|Packaging(?:\s+Scan)?|Rx|Record)[:\s]*/i,
+      ''
+    );
+
+    // Look for dose / strength e.g. 500mg, 625mg, 14mg/5ml
+    const doseMatch = textWithoutPrefix.match(/\b(\d+(?:\.\d+)?\s?(?:mg|mcg|ml|IU|g)(?:\/\d+\s?ml)?)\b/i);
+    const doseFound = doseMatch ? doseMatch[1].trim() : undefined;
+
+    const packagingMedMatch = textWithoutPrefix.match(
+      /\b([A-Z][a-zA-Z0-9-]*(?:\s+\d+)?(?:\s+(?:SR|XR|CR|ER|XL|DS|Plus|Duo|Forte))?)\s*(?:\(([^)]+)\))?/i
+    );
+
+    if (packagingMedMatch) {
+      const brandRaw = packagingMedMatch[1].trim();
+      const moleculeRaw = packagingMedMatch[2]?.trim();
+      const lookup = lookupMedicineReference(`${brandRaw} ${moleculeRaw || ''}`);
+
+      pkgFields.push({
+        id: `ext-med-${Date.now()}`,
+        category: 'medication',
+        label: 'Photographed Medicine',
+        value: doseFound && !brandRaw.includes(doseFound) ? `${brandRaw} ${doseFound}` : brandRaw,
+        brandName: brandRaw,
+        activeIngredient: lookup.activeIngredient !== 'Unmatched entry' ? lookup.activeIngredient : (moleculeRaw || brandRaw),
+        identityOutcome: lookup.identityOutcome,
+        referenceSource: lookup.referenceSource,
+        ocrClarity: 'High clarity',
+        state: 'needs_review',
+        notes: 'Identified from product packaging. Dosage frequency is NOT indicated on packaging and must be confirmed via prescription.',
+      });
+    } else {
+      const medMatches = trimmedText.match(
+        /\b([A-Z][a-zA-Z-]{2,20}(?:\s+B\d{1,2})?)\s+(\d+\s?(?:mg|mcg|ml|IU))\b/g
+      );
+      if (medMatches && medMatches.length > 0) {
+        medMatches.slice(0, 2).forEach((m, idx) => {
+          const lookup = lookupMedicineReference(m);
+          pkgFields.push({
+            id: `ext-med-${Date.now()}-${idx}`,
+            category: 'medication',
+            label: `Photographed Medicine ${idx + 1}`,
+            value: m,
+            brandName: lookup.brandName,
+            activeIngredient: lookup.activeIngredient,
+            identityOutcome: lookup.identityOutcome,
+            referenceSource: lookup.referenceSource,
+            ocrClarity: 'High clarity',
+            state: 'needs_review',
+            notes: 'Product packaging confirms molecule and strength only; dosage schedule requires clinician confirmation.',
+          });
+        });
+      }
+    }
+
+    return { fields: pkgFields, modelUsed: 'Deterministic Packaging Text Parser (Fallback)' };
+  }
+
   const fields: ExtractedField[] = [
     {
       id: `ext-p-${Date.now()}`,

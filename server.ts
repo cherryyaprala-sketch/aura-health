@@ -12,11 +12,13 @@ import {
 } from './src/server/aiGateway.ts';
 import {
   createPresignedUploadTicket,
+  generateAuthorizedUploadTicket,
   confirmDirectUploadTicket,
   generateAuthorizedDownloadUrl,
   validateFileMagicBytes,
   validateStorageKey,
   StorageValidationError,
+  mapConfirmationErrorToHttp,
   MAX_DOCUMENT_SIZE_BYTES,
   PERMITTED_DOCUMENT_MIMES,
 } from './src/server/storageTicketService.ts';
@@ -56,7 +58,14 @@ const ExtractRequestSchema = z
   .object({
     rawText: z.string().trim().max(8000).optional(),
     memberName: z.string().trim().min(1).max(120),
-    documentType: z.enum(['prescription', 'lab_report', 'visit_note', 'discharge_summary', 'manual_note']),
+    documentType: z.enum([
+      'prescription',
+      'lab_report',
+      'visit_note',
+      'discharge_summary',
+      'manual_note',
+      'medicine_packaging',
+    ]),
     fileData: z
       .object({
         mimeType: z.enum(['application/pdf', 'image/jpeg', 'image/png']),
@@ -171,8 +180,28 @@ async function startServer() {
     }
   });
 
-  // Storage Route: Request presigned direct upload ticket
+  // Storage Route: Request presigned direct upload ticket (SEC-AURA-02 Remediated)
   app.post('/api/documents/upload-url', apiRateLimiter(20, 60_000), async (req, res) => {
+    const authHeader = req.headers.authorization || (req.headers.Authorization as string | undefined);
+
+    // 1. Authenticate JWT Bearer Token (SEC-AURA-02: Zero trust for client claims)
+    let user: SessionUser;
+    try {
+      const token = extractBearerToken(authHeader);
+      user = await authenticateSupabaseToken(token);
+    } catch (err: any) {
+      const code = err instanceof AuthenticationError ? err.code : 'UNAUTHORIZED';
+      logSafeServerEvent('api_upload_url_auth', 'blocked', code);
+      res.status(401).json({
+        error: {
+          code,
+          message: err.message || 'Authentication required: A valid Bearer token must be provided.',
+        },
+      });
+      return;
+    }
+
+    // 2. Validate request payload structure
     const parsed = UploadUrlRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       logSafeServerEvent('api_upload_url_validation', 'blocked', 'invalid_payload');
@@ -185,11 +214,12 @@ async function startServer() {
       return;
     }
 
+    // 3. Authorize family/patient and issue upload ticket with trusted user identity
     try {
-      const { ticket, uploadUrl } = await createPresignedUploadTicket({
-        familyId: parsed.data.familyId || 'fam-sharma',
+      const { ticket, uploadUrl } = await generateAuthorizedUploadTicket({
+        user,
+        familyId: parsed.data.familyId,
         patientId: parsed.data.patientId,
-        uploadedBy: 'caregiver-session',
         filename: parsed.data.filename,
         mimeType: parsed.data.mimeType,
         sizeBytes: parsed.data.sizeBytes,
@@ -206,6 +236,28 @@ async function startServer() {
         },
       });
     } catch (err: any) {
+      if (err instanceof AuthorizationError) {
+        logSafeServerEvent('api_upload_url_authz', 'blocked', 'forbidden');
+        res.status(403).json({
+          error: {
+            code: 'FORBIDDEN',
+            message: err.message || 'Access denied: You do not have permission to upload documents for this family.',
+          },
+        });
+        return;
+      }
+
+      if (err instanceof StorageValidationError) {
+        logSafeServerEvent('api_upload_url_validation', 'blocked', 'validation_error');
+        res.status(400).json({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: err.message || 'Invalid upload parameters.',
+          },
+        });
+        return;
+      }
+
       logSafeServerEvent('api_upload_url_error', 'blocked', 'internal_error');
       res.status(500).json({
         error: {
@@ -216,8 +268,29 @@ async function startServer() {
     }
   });
 
-  // Storage Route: Confirm uploaded document
+  // Storage Route: Confirm uploaded document (SEC-AURA-03 Remediated)
   app.post('/api/documents/confirm-upload', apiRateLimiter(20, 60_000), async (req, res) => {
+    const authHeader = req.headers.authorization || (req.headers.Authorization as string | undefined);
+
+    // 1. Mandatory Bearer Authentication (Fail Closed)
+    let user: SessionUser;
+    let token: string;
+    try {
+      token = extractBearerToken(authHeader);
+      user = await authenticateSupabaseToken(token);
+    } catch (err: any) {
+      const code = err instanceof AuthenticationError ? err.code : 'UNAUTHORIZED';
+      logSafeServerEvent('api_confirm_upload_auth', 'blocked', code);
+      res.status(401).json({
+        error: {
+          code,
+          message: err.message || 'Authentication required: A valid Bearer token must be provided.',
+        },
+      });
+      return;
+    }
+
+    // 2. Validate request payload structure
     const parsed = ConfirmUploadRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       logSafeServerEvent('api_confirm_upload_validation', 'blocked', 'invalid_payload');
@@ -230,20 +303,24 @@ async function startServer() {
       return;
     }
 
+    // 3. Confirm upload with caller credentials & user-scoped RPC
     try {
       const result = await confirmDirectUploadTicket({
         documentId: parsed.data.documentId,
         sizeBytes: parsed.data.sizeBytes,
+        user,
+        token,
       });
 
       logSafeServerEvent('api_confirm_upload', 'ok', result.status);
       res.json({ data: result });
     } catch (err: any) {
-      logSafeServerEvent('api_confirm_upload_error', 'blocked', 'not_found_or_expired');
-      res.status(404).json({
+      const mapped = mapConfirmationErrorToHttp(err);
+      logSafeServerEvent('api_confirm_upload_error', 'blocked', mapped.code);
+      res.status(mapped.status).json({
         error: {
-          code: 'NOT_FOUND',
-          message: err.message || 'Upload ticket not found or already expired.',
+          code: mapped.code,
+          message: mapped.message,
         },
       });
     }
@@ -265,7 +342,7 @@ async function startServer() {
       logSafeServerEvent('api_signed_url_auth', 'blocked', code);
       res.status(401).json({
         error: {
-          code: 'UNAUTHORIZED',
+          code,
           message: err.message || 'Authentication required: A valid Bearer token must be provided.',
         },
       });

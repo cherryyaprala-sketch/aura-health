@@ -84,14 +84,14 @@ export function SettingsView({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-[#1E2725]">Settings &amp; Privacy</h1>
-        <p className="mt-1 text-[16px] text-[#52605C]">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1B2422]">Settings &amp; Privacy</h1>
+        <p className="mt-1 text-[16px] text-[#485652]">
           Manage emergency profile availability, family access roles, data freshness, and runtime mode status.
         </p>
       </div>
 
       {/* Synthetic Demo & Safety Notice */}
-      <section className="rounded-2xl border border-[#176B61]/40 bg-[#E8F2F0] p-5 flex items-start gap-3">
+      <section className="rounded-2xl border border-[#176B61]/30 bg-[#E8F2F0] p-5 flex items-start gap-3 shadow-xs">
         <ShieldCheck className="h-6 w-6 text-[#176B61] shrink-0 mt-0.5" aria-hidden="true" />
         <div className="text-sm text-[#0F4B44] space-y-1">
           <p className="font-bold text-[15px]">Prototype Demonstration &amp; Product Safety Statement</p>
@@ -102,11 +102,11 @@ export function SettingsView({
       </section>
 
       {/* Caregiver Account & Database Connection */}
-      <section className="rounded-2xl border border-[#E2E0D8] bg-white p-5 sm:p-6 space-y-4">
+      <section className="rounded-2xl border border-[#E3DFD5] bg-white p-5 sm:p-6 space-y-4 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <UserCheck className="h-5 w-5 text-[#176B61]" aria-hidden="true" />
-            <h2 className="text-lg font-semibold text-[#1E2725]">Caregiver Account &amp; Supabase Backend</h2>
+            <h2 className="text-lg font-semibold text-[#1B2422]">Caregiver Account &amp; Supabase Backend</h2>
           </div>
           <span
             className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold ${
@@ -120,23 +120,23 @@ export function SettingsView({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-          <div className="rounded-xl border border-[#E2E0D8] bg-[#F7F7F4] p-3.5 space-y-1">
-            <span className="text-xs font-semibold text-[#6D7A76] uppercase tracking-wider">Signed-in Identity</span>
-            <p className="font-medium text-[#1E2725]">{userEmail || 'Demo Caregiver Session'}</p>
-            <p className="text-xs text-[#52605C]">
+          <div className="rounded-xl border border-[#E3DFD5] bg-[#FBFBF9] p-3.5 space-y-1">
+            <span className="text-xs font-semibold text-[#667672] uppercase tracking-wider">Signed-in Identity</span>
+            <p className="font-medium text-[#1B2422]">{userEmail || 'Demo Caregiver Session'}</p>
+            <p className="text-xs text-[#485652]">
               {userEmail
                 ? 'Row-Level Security (RLS) policies isolate family access in PostgreSQL.'
                 : 'Using synthetic in-memory demo records. No cloud mutations executed.'}
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#E2E0D8] bg-[#F7F7F4] p-3.5 space-y-1">
-            <span className="text-xs font-semibold text-[#6D7A76] uppercase tracking-wider">Cloud Data Source</span>
-            <div className="flex items-center gap-1.5 font-medium text-[#1E2725]">
+          <div className="rounded-xl border border-[#E3DFD5] bg-[#FBFBF9] p-3.5 space-y-1">
+            <span className="text-xs font-semibold text-[#667672] uppercase tracking-wider">Cloud Data Source</span>
+            <div className="flex items-center gap-1.5 font-medium text-[#1B2422]">
               <Database className="h-4 w-4 text-[#176B61]" />
               <span>Tokyo Supabase PostgreSQL</span>
             </div>
-            <p className="text-xs text-[#52605C]">
+            <p className="text-xs text-[#485652]">
               16 tables mapped, private storage bucket <code>aura-health-documents</code>
             </p>
           </div>
@@ -147,7 +147,7 @@ export function SettingsView({
             <button
               type="button"
               onClick={onSignOut}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#E2E0D8] bg-white px-4 py-2 text-sm font-semibold text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#E3DFD5] bg-white px-4 py-2 text-sm font-semibold text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors"
             >
               <LogOut className="h-4 w-4" />
               <span>Sign Out of Caregiver Session</span>
@@ -156,7 +156,7 @@ export function SettingsView({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#176B61] px-4 py-2 text-sm font-semibold text-white hover:bg-[#12564E] transition-colors"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#176B61] px-4 py-2 text-sm font-semibold text-white hover:bg-[#12564E] shadow-xs transition-colors"
             >
               <span>Connect Caregiver Account</span>
             </button>
@@ -165,11 +165,11 @@ export function SettingsView({
       </section>
 
       {/* AI Runtime & Deterministic Fallback Status */}
-      <section className="rounded-2xl border border-[#E2E0D8] bg-white p-5 sm:p-6 space-y-3">
+      <section className="rounded-2xl border border-[#E3DFD5] bg-white p-5 sm:p-6 space-y-3 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Cpu className="h-5 w-5 text-[#176B61]" aria-hidden="true" />
-            <h2 className="text-lg font-semibold text-[#1E2725]">AI Runtime &amp; Fallback Status (Zero API Keys)</h2>
+            <h2 className="text-lg font-semibold text-[#1B2422]">AI Runtime &amp; Fallback Status (Zero API Keys)</h2>
           </div>
           <span
             className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold ${
@@ -188,10 +188,10 @@ export function SettingsView({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-[#E2E0D8] bg-[#F7F7F4] p-3.5 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-[#E3DFD5] bg-[#FBFBF9] p-3.5 text-xs">
           <div>
-            <p className="text-[#6D7A76]">Active Runtime Mode</p>
-            <p className="font-semibold text-[#1E2725] mt-0.5">
+            <p className="text-[#667672]">Active Runtime Mode</p>
+            <p className="font-semibold text-[#1B2422] mt-0.5">
               {brainStatus.runtimeMode === 'cloud-gemini'
                 ? 'Cloud Google GenAI'
                 : brainStatus.runtimeMode === 'local-gemma4'
@@ -200,20 +200,20 @@ export function SettingsView({
             </p>
           </div>
           <div>
-            <p className="text-[#6D7A76]">Configured Model</p>
-            <p className="font-mono font-medium text-[#1E2725] mt-0.5 truncate">
+            <p className="text-[#667672]">Configured Model</p>
+            <p className="font-mono font-medium text-[#1B2422] mt-0.5 truncate">
               {brainStatus.backend} · {brainStatus.model}
             </p>
           </div>
           <div>
-            <p className="text-[#6D7A76]">Configured Endpoint</p>
-            <p className="font-mono font-medium text-[#1E2725] mt-0.5 truncate">
+            <p className="text-[#667672]">Configured Endpoint</p>
+            <p className="font-mono font-medium text-[#1B2422] mt-0.5 truncate">
               {brainStatus.endpoint}
             </p>
           </div>
         </div>
 
-        <p className="text-sm text-[#52605C] leading-relaxed">
+        <p className="text-sm text-[#485652] leading-relaxed">
           {brainStatus.runtimeMode === 'cloud-gemini'
             ? `Connected to Google Cloud GenAI (${brainStatus.model}) with multimodal document support. Safety intent gating and human-in-the-loop review remain enforced.`
             : brainStatus.runtimeMode === 'local-gemma4'
@@ -223,15 +223,15 @@ export function SettingsView({
       </section>
 
       {/* Emergency Profile Availability & Freshness */}
-      <section className="rounded-2xl border border-[#E2E0D8] bg-white p-5 sm:p-6 space-y-4">
+      <section className="rounded-2xl border border-[#E3DFD5] bg-white p-5 sm:p-6 space-y-4 shadow-xs">
         <div>
-          <h2 className="text-lg font-semibold text-[#1E2725]">Emergency Profile &amp; Data Freshness</h2>
-          <p className="text-sm text-[#52605C]">
+          <h2 className="text-lg font-semibold text-[#1B2422]">Emergency Profile &amp; Data Freshness</h2>
+          <p className="text-sm text-[#485652]">
             Choose which family profiles stay cached for instant 1-tap access in Emergency Mode.
           </p>
         </div>
 
-        <div className="divide-y divide-[#E2E0D8]">
+        <div className="divide-y divide-[#E3DFD5]">
           {members.map((m) => {
             const freshness = calculateFreshness(
               m.lastVerifiedAt,
@@ -244,10 +244,10 @@ export function SettingsView({
                 className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div>
-                  <p className="text-[16px] font-semibold text-[#1E2725]">
+                  <p className="text-[16px] font-semibold text-[#1B2422]">
                     {m.fullName} ({m.familyRoleLabel})
                   </p>
-                  <p className="text-sm text-[#52605C] tabular-nums">
+                  <p className="text-sm text-[#485652] tabular-nums">
                     Freshness: <strong>{freshness.label}</strong> · Verified {m.lastVerifiedAt}
                   </p>
                 </div>
@@ -259,7 +259,7 @@ export function SettingsView({
                     onChange={(e) =>
                       onChangePermission(m.id, e.target.value as FamilyMember['permissionRole'])
                     }
-                    className="min-h-[40px] rounded-xl border border-[#C9C6BC] bg-white px-3 text-sm text-[#1E2725]"
+                    className="min-h-[40px] rounded-xl border border-[#C9C6BC] bg-white px-3 text-sm text-[#1B2422]"
                   >
                     <option value="Caregiver (Full Edit)">Caregiver (Full Edit)</option>
                     <option value="Member (View & Add)">Member (View & Add)</option>
@@ -274,7 +274,7 @@ export function SettingsView({
                     className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 text-sm font-semibold transition-colors whitespace-nowrap ${
                       m.emergencyEnabled
                         ? 'border-[#176B61] bg-[#E8F2F0] text-[#0F4B44]'
-                        : 'border-[#E2E0D8] bg-[#F7F7F4] text-[#52605C]'
+                        : 'border-[#E3DFD5] bg-[#FBFBF9] text-[#485652]'
                     }`}
                   >
                     {m.emergencyEnabled ? 'Emergency Card: On' : 'Emergency Card: Off'}
@@ -287,18 +287,18 @@ export function SettingsView({
       </section>
 
       {/* Security & Audit Log */}
-      <section className="rounded-2xl border border-[#E2E0D8] bg-white p-5 sm:p-6 space-y-4">
+      <section className="rounded-2xl border border-[#E3DFD5] bg-white p-5 sm:p-6 space-y-4 shadow-xs">
         <div className="flex items-center gap-2">
           <Lock className="h-5 w-5 text-[#176B61]" aria-hidden="true" />
-          <h2 className="text-lg font-semibold text-[#1E2725]">Privacy &amp; Safety Activity Log</h2>
+          <h2 className="text-lg font-semibold text-[#1B2422]">Privacy &amp; Safety Activity Log</h2>
         </div>
 
-        <div className="divide-y divide-[#E2E0D8]">
+        <div className="divide-y divide-[#E3DFD5]">
           {auditLog.slice(0, 6).map((entry) => (
             <div key={entry.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
               <div>
-                <p className="font-medium text-[#1E2725]">{entry.action}</p>
-                <p className="text-xs text-[#6D7A76] tabular-nums">
+                <p className="font-medium text-[#1B2422]">{entry.action}</p>
+                <p className="text-xs text-[#667672] tabular-nums">
                   {entry.timestamp} · {entry.actor} · {entry.scope}
                 </p>
               </div>
@@ -312,10 +312,10 @@ export function SettingsView({
       </section>
 
       {/* Export & Demo Reset */}
-      <section className="rounded-2xl border border-[#E2E0D8] bg-white p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+      <section className="rounded-2xl border border-[#E3DFD5] bg-white p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-xs">
         <div>
-          <h2 className="text-lg font-semibold text-[#1E2725]">Demo Data Controls</h2>
-          <p className="text-sm text-[#52605C]">
+          <h2 className="text-lg font-semibold text-[#1B2422]">Demo Data Controls</h2>
+          <p className="text-sm text-[#485652]">
             Download the synthetic family vault as JSON or reset all changes back to initial state.
           </p>
         </div>
@@ -324,7 +324,7 @@ export function SettingsView({
           <button
             type="button"
             onClick={onExportJson}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#E2E0D8] bg-white px-4 py-2 text-sm font-semibold text-[#1E2725] hover:bg-[#F0EFEA]"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#E3DFD5] bg-white px-4 py-2 text-sm font-semibold text-[#1B2422] hover:bg-[#F3F1EC] transition-colors"
           >
             <Download className="h-4 w-4 text-[#176B61]" aria-hidden="true" />
             <span>Export Vault JSON</span>
@@ -333,7 +333,7 @@ export function SettingsView({
           <button
             type="button"
             onClick={onResetDemoData}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-2 text-sm font-semibold text-[#991B1B] hover:bg-[#FEE2E2]"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-4 py-2 text-sm font-semibold text-[#991B1B] hover:bg-[#FEE2E2] transition-colors"
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
             <span>Reset Demo Data</span>

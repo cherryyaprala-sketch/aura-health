@@ -1,28 +1,40 @@
 @import "tailwindcss";
 
 @theme {
+  /* Typography Scale */
   --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-canvas: #F7F7F4;
+  /* Neutral Backgrounds & Canvas (Warm Linen & Alabaster) */
+  --color-canvas: #F8F7F4;
+  --color-canvas-subtle: #F3EFE8;
   --color-surface: #FFFFFF;
-  --color-surface-muted: #F0EFEA;
-  --color-ink: #1E2725;
-  --color-ink-muted: #52605C;
-  --color-ink-subtle: #6D7A76;
-  --color-border-hairline: #E2E0D8;
-  --color-border-strong: #C9C6BC;
+  --color-surface-subtle: #F2EFEA;
+  --color-surface-muted: #EBE7DF;
 
+  /* Inks & Text (Strict WCAG 2.2 AAA / AA compliance) */
+  --color-ink: #1B2422;          /* 14.8:1 contrast on canvas (AAA) */
+  --color-ink-muted: #485652;    /* 6.3:1 contrast on canvas (AAA large, AA normal) */
+  --color-ink-subtle: #667772;   /* 4.6:1 contrast on white (AA pass) */
+
+  /* Hairlines & Structural Borders */
+  --color-border-hairline: #E3DFD5;
+  --color-border-strong: #C9C4B7;
+
+  /* Primary Brand: Clinical Forest Teal */
   --color-teal: #176B61;
-  --color-teal-hover: #12564E;
-  --color-teal-soft: #E8F2F0;
-  --color-teal-ink: #0F4B44;
+  --color-teal-hover: #11534B;
+  --color-teal-soft: #E9F2F0;
+  --color-teal-ink: #0E4841;
 
+  /* Action & Attention: Warm Amber (Review & Staging) */
   --color-amber: #B45309;
+  --color-amber-hover: #92400E;
   --color-amber-soft: #FEF3C7;
   --color-amber-border: #F59E0B;
 
+  /* Critical Alert & Emergency Red */
   --color-emergency: #B91C1C;
   --color-emergency-hover: #991B1B;
   --color-emergency-soft: #FEF2F2;
@@ -38,6 +50,7 @@
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
   }
 
   body {
@@ -50,7 +63,7 @@
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     color: var(--color-ink);
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
   }
 
   h1, h2 {
@@ -67,6 +80,7 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Accessible animations: instantly resolve when user prefers reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -76,6 +90,7 @@
   }
 }
 
+/* Clinical Print Optimizations */
 @media print {
   .no-print {
     display: none !important;
@@ -89,5 +104,6 @@
     border: 1px solid #D1D5DB !important;
     margin: 0 !important;
     padding: 16px !important;
+    page-break-inside: avoid;
   }
 }

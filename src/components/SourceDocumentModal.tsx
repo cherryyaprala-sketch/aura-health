@@ -58,29 +58,29 @@ export function SourceDocumentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 p-0 sm:p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="source-doc-title"
     >
-      <div className="w-full max-w-2xl rounded-t-2xl sm:rounded-2xl border border-[#E2E0D8] bg-white shadow-xl max-h-[90vh] flex flex-col">
-        <div className="flex items-start justify-between gap-4 border-b border-[#E2E0D8] px-5 py-4">
+      <div className="w-full max-w-2xl rounded-t-2xl sm:rounded-2xl border border-[#E3DFD5] bg-white shadow-2xl max-h-[90vh] flex flex-col">
+        <div className="flex items-start justify-between gap-4 border-b border-[#E3DFD5] px-5 py-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 mb-1">
               <StatusLabel state={document.status} />
-              <span className="text-xs text-[#6D7A76] tabular-nums">{document.date}</span>
+              <span className="text-xs text-[#667672] tabular-nums">{document.date}</span>
             </div>
-            <h2 id="source-doc-title" className="text-lg font-semibold text-[#1E2725]">
+            <h2 id="source-doc-title" className="text-lg font-bold text-[#1B2422]">
               {document.title}
             </h2>
-            <p className="text-sm text-[#52605C] mt-0.5">
+            <p className="text-sm text-[#485652] mt-0.5">
               {member ? `${member.fullName} (${member.familyRoleLabel})` : 'Family Member'} · {document.doctorOrLab}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E0D8] text-[#52605C] hover:text-[#1E2725] shrink-0"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E3DFD5] text-[#485652] hover:text-[#1B2422] hover:bg-[#F3F1EC] transition-colors shrink-0"
             aria-label="Close source preview"
           >
             <X className="h-5 w-5" aria-hidden="true" />
@@ -89,31 +89,31 @@ export function SourceDocumentModal({
 
         <div className="overflow-y-auto px-5 py-5 space-y-5">
           <div>
-            <h3 className="text-sm font-semibold text-[#1E2725] mb-1.5">Summary</h3>
-            <p className="text-[16px] text-[#1E2725] leading-relaxed">{document.summary}</p>
+            <h3 className="text-sm font-semibold text-[#1B2422] mb-1.5">Summary</h3>
+            <p className="text-[16px] text-[#1B2422] leading-relaxed">{document.summary}</p>
           </div>
 
-          <div className="rounded-xl border border-[#E2E0D8] bg-[#F7F7F4] p-4">
+          <div className="rounded-xl border border-[#E3DFD5] bg-[#FBFBF9] p-4">
             <div className="flex items-center justify-between gap-2 mb-2.5">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#52605C]">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#485652]">
                 <FileText className="h-4 w-4 text-[#176B61]" aria-hidden="true" />
                 Original Document Excerpt (Synthetic Record)
               </span>
-              <span className="font-mono text-xs text-[#6D7A76]">{document.id}</span>
+              <span className="font-mono text-xs text-[#667672]">{document.id}</span>
             </div>
-            <p className="font-mono text-sm leading-relaxed text-[#1E2725] whitespace-pre-wrap">
+            <p className="font-mono text-sm leading-relaxed text-[#1B2422] whitespace-pre-wrap">
               {document.rawExcerpt}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E2E0D8] px-5 py-4 bg-[#F7F7F4] rounded-b-2xl">
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E3DFD5] px-5 py-4 bg-[#FBFBF9] rounded-b-2xl">
           {document.storageKey && (
             <button
               type="button"
               disabled={downloadLoading}
               onClick={handleOpenOriginalFile}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#176B61] bg-[#E8F2F0] px-4 py-2 text-sm font-semibold text-[#0F4B44] hover:bg-[#d5e7e4] whitespace-nowrap disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#176B61] bg-[#E8F2F0] px-4 py-2 text-sm font-semibold text-[#0F4B44] hover:bg-[#d5e7e4] whitespace-nowrap disabled:opacity-50 transition-colors"
             >
               {downloadLoading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -130,7 +130,7 @@ export function SourceDocumentModal({
                 onClose();
                 onReviewExtraction(document.id);
               }}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#176B61] px-4 py-2 text-sm font-semibold text-white hover:bg-[#12564E] whitespace-nowrap"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#176B61] px-4 py-2 text-sm font-semibold text-white hover:bg-[#12564E] shadow-xs whitespace-nowrap transition-colors"
             >
               Review Extracted Fields
             </button>
@@ -138,7 +138,7 @@ export function SourceDocumentModal({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#E2E0D8] bg-white px-4 py-2 text-sm font-medium text-[#1E2725] hover:bg-[#F0EFEA] whitespace-nowrap"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#E3DFD5] bg-white px-4 py-2 text-sm font-medium text-[#1B2422] hover:bg-[#F3F1EC] whitespace-nowrap transition-colors"
           >
             Close
           </button>

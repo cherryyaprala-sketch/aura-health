@@ -2,6 +2,11 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import type { Session, User } from '@supabase/supabase-js';
 import { getSupabase, isSupabaseConfigured } from '../../lib/supabase';
 
+export interface SignUpResult {
+  error: string | null;
+  needsEmailConfirmation?: boolean;
+}
+
 export interface AuthContextType {
   session: Session | null;
   user: User | null;
@@ -10,7 +15,7 @@ export interface AuthContextType {
   isConfigured: boolean;
   isDemoMode: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
-  signUp: (email: string, password: string, displayName?: string) => Promise<{ error: string | null }>;
+  signUp: (email: string, password: string, displayName?: string) => Promise<SignUpResult>;
   signOut: () => Promise<void>;
   enterDemoMode: () => void;
   exitDemoMode: () => void;
@@ -103,7 +108,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       email: string,
       password: string,
       displayName?: string
-    ): Promise<{ error: string | null }> => {
+    ): Promise<SignUpResult> => {
       const supabase = getSupabase();
       if (!supabase) {
         return { error: 'Supabase credentials are not configured in environment.' };
@@ -129,9 +134,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(data.user);
           setIsDemoMode(false);
           localStorage.removeItem('aura_demo_mode');
+          return { error: null, needsEmailConfirmation: false };
         }
 
-        return { error: null };
+        return { error: null, needsEmailConfirmation: true };
       } catch (err: any) {
         return { error: err.message || 'Unexpected sign-up failure' };
       }
